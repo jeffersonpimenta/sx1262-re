@@ -13,6 +13,9 @@
 #include <esp_task_wdt.h>
 #include <soc/spi_struct.h>
 #include <driver/spi_slave.h>
+#include <soc/gdma_struct.h>
+#include <rom/lldesc.h>
+#include <dsps_dotprod.h>
 
 static const int SCK_ = 7, MISO_ = 8, MOSI_ = 9;
 static int CS_ = 41, RST_ = 42, BUSY_ = 40, DIO1_ = 39, RXEN_ = 38;  // board-to-board connector; "m" changes them
@@ -128,6 +131,55 @@ static void IRAM_ATTR polar(uint32_t n, uint32_t cyc) {
   if (!xfer(off, 2) || (stat() >> 4 & 7) == 6) { digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); }
   Serial.printf("OK steps=%u us=%u late=%u status=%02x\n", i, us, late, stat());
 }
+// Converter stream: 32 Mbit/s (0x0587 = 0x47) by circular DMA -> 4 MSa/s real -> 250 kSa/s complex around the 250 kHz intermediate frequency, int16 I, Q
+static const int NDESC = 64, DSZ = sizeof cap / NDESC, NT = 128;
+static DRAM_ATTR lldesc_t desc_[NDESC]; static int16_t tab_[4][256], hi_[NT] __attribute__((aligned(16))), hq_[NT] __attribute__((aligned(16)));
+static uint8_t out_[65536]; static volatile uint32_t oh_, ot_, lost_, busy_, fill_; static int sh_, w8_; static volatile int ch_;
+static void tables() {
+  float h[32] = {1}, g[32]; for (int k = 0; k < 4; k++) { memset(g, 0, sizeof g); for (int i = 0; i < 32; i++) for (int j = 0; j < 8 && i + j < 32; j++) g[i + j] += h[i] / 8; memcpy(h, g, sizeof h); }
+  for (int j = 0; j < 4; j++) for (int b = 0; b < 256; b++) { float a = 0; for (int i = 0; i < 8; i++) a += h[8 * j + i] * (b >> (7 - i) & 1 ? 1 : -1); tab_[j][b] = lroundf(a * 16384); }
+  float q[NT], sum = 0; for (int i = 0; i < NT; i++) { float x = i - (NT - 1) / 2.f, w = .42f - .5f * cosf(2 * PI * i / (NT - 1)) + .08f * cosf(4 * PI * i / (NT - 1)); q[i] = sinf(2 * PI * 110e3f / 4e6f * x) / x * w; sum += q[i]; }
+  for (int i = 0; i < NT; i++) { hi_[i] = lroundf(q[i] / sum * 32767 * cosf(2 * PI * i / 16)); hq_[i] = lroundf(-q[i] / sum * 32767 * sinf(2 * PI * i / 16)); }
+}
+static void IRAM_ATTR decimator(void *) {
+  static int16_t x[NT + DSZ] __attribute__((aligned(16))); memset(x, 0, sizeof x); uint32_t done = 0, seen = 0, last = 0, t0 = ESP.getCycleCount(), used = 0; uint8_t p0 = 0, p1 = 0, p2 = 0; uint32_t idle = millis();
+  while (go_) {
+    uint32_t cur = ((GDMA.channel[ch_].in.dscr & 0xFFFFF) - ((uint32_t)desc_ & 0xFFFFF)) / sizeof(lldesc_t); if (cur >= NDESC) cur = last;
+    seen += (cur - last) & (NDESC - 1); if (cur != last) idle = millis(); last = cur; if (millis() - idle > 500) break;
+    if ((int32_t)(seen - done) < 3) { continue; }      // stay two blocks behind the DMA
+    uint32_t f = seen - done; if (f > fill_) fill_ = f; if (f > NDESC - 3) { lost_ += f - 4; done = seen - 4; }
+    uint32_t c0 = ESP.getCycleCount(); const uint8_t *b = cap + (done % NDESC) * DSZ; int16_t *o = x + NT; done++;
+    for (int i = 0; i < DSZ; i++) { uint8_t v = b[i]; *o++ = tab_[0][p0] + tab_[1][p1] + tab_[2][p2] + tab_[3][v]; p0 = p1; p1 = p2; p2 = v; }
+    for (int i = 0; i < DSZ; i += 16) {
+      uint32_t w = oh_; if (w - ot_ > sizeof out_ - 4) { over_++; continue; }
+      int16_t *d = (int16_t *)(out_ + w % sizeof out_), a[2]; int16_t *e = w8_ ? a : d; dsps_dotprod_s16(x + i + 16, hi_, e, NT, sh_); dsps_dotprod_s16(x + i + 16, hq_, e + 1, NT, sh_);
+      if (w8_) { int8_t *c = (int8_t *)d; for (int k = 0; k < 2; k++) { int y = (a[k] + 128) >> 8; c[k] = y > 127 ? 127 : y; } oh_ = w + 2; } else oh_ = w + 4;
+    }
+    memcpy(x, x + DSZ, NT * 2); used += (ESP.getCycleCount() - c0) >> 8;
+  }
+  busy_ = used / ((ESP.getCycleCount() - t0) / 25600 + 1); go_ = false; vTaskDelete(nullptr);
+}
+static bool slave(int mode) {  // SPI3 as slave: clock MISO, data DIO1, select made by constants
+  static int have = -1; if (have == mode) return true; if (have >= 0) spi_slave_free(SPI3_HOST); have = -1;
+  spi_bus_config_t b = {}; b.mosi_io_num = DIO1_; b.miso_io_num = -1; b.sclk_io_num = MISO_; b.quadwp_io_num = b.quadhd_io_num = -1; b.max_transfer_sz = 32768;
+  spi_slave_interface_config_t k = {}; k.mode = mode & 3; k.spics_io_num = 1; k.queue_size = 1;  // GPIO1 is only read, and replaced by a constant
+  if (spi_slave_initialize(SPI3_HOST, &b, &k, SPI_DMA_CH_AUTO) != ESP_OK) return false; have = mode; return true;
+}
+static void select(bool on) { esp_rom_gpio_connect_in_signal(on ? GPIO_MATRIX_CONST_ZERO_INPUT : GPIO_MATRIX_CONST_ONE_INPUT, SPI3_CS0_IN_IDX, false); }
+static void linear(uint32_t want, int sh, bool w8) {  // want: samples; w8: 8 bit instead of 16 bit components
+  static bool ready_ = false; if (!ready_) { tables(); ready_ = true; } uint8_t o; if (!slave(1) || !rdreg(0x587, &o, 1)) { Serial.println("ERR setup"); return; }
+  for (int i = 0; i < NDESC; i++) { desc_[i] = {}; desc_[i].size = DSZ; desc_[i].owner = 1; desc_[i].buf = cap + i * DSZ; desc_[i].qe.stqe_next = &desc_[(i + 1) % NDESC]; }
+  select(false); static WORD_ALIGNED_ATTR DMA_ATTR uint8_t dummy[64]; static spi_slave_transaction_t t; t = {}; t.length = 512; t.rx_buffer = dummy;
+  if (spi_slave_queue_trans(SPI3_HOST, &t, 0) != ESP_OK) { Serial.println("ERR queue"); return; } delayMicroseconds(100);
+  ch_ = -1; for (int i = 0; i < 5; i++) if (GDMA.channel[i].in.peri_sel.sel == 1) ch_ = i; if (ch_ < 0) { Serial.println("ERR channel"); return; }
+  auto &d = GDMA.channel[ch_].in; d.link.stop = 1; d.conf0.in_rst = 1; d.conf0.in_rst = 0; d.link.addr = (uint32_t)desc_ & 0xFFFFF; d.link.start = 1;
+  oh_ = ot_ = lost_ = over_ = busy_ = fill_ = 0; sh_ = sh; w8_ = w8; const uint32_t bs = w8 ? 2 : 4; raw4(0x587, 0x47); delayMicroseconds(60); Serial.printf("BIN %u\n", want * bs); Serial.flush(); go_ = true; select(true);
+  xTaskCreatePinnedToCore(decimator, "dec", 4096, nullptr, 20, nullptr, 1 - xPortGetCoreID()); uint32_t n = 0, idle = millis(), end = want * bs;
+  while (n < end) { uint32_t k = oh_ - n; if (!k) { if (!go_ || millis() - idle > 1000) break; continue; } idle = millis(); k = min<uint32_t>(min<uint32_t>(k, end - n), min<uint32_t>(4096, sizeof out_ - n % sizeof out_)); n += Serial.write(out_ + n % sizeof out_, k); ot_ = n; }
+  go_ = false; delay(3); select(false); raw4(0x587, o); d.link.stop = 1; spi_slave_transaction_t *q; esp_err_t e = spi_slave_get_trans_result(SPI3_HOST, &q, pdMS_TO_TICKS(100));
+  for (uint32_t z = n; z < end; z++) Serial.write((uint8_t)0);
+  Serial.printf("OK sent=%u blocks_lost=%u usb_lost=%u fill=%u/%d cpu=%u%% end=%d\n", n / bs, lost_, over_, fill_, NDESC, busy_, e);
+}
 static void run(char *l) {
   char *sv, *c = strtok_r(l, " ", &sv); if (!c) return;
   uint32_t v[4] = {0}; char *h = nullptr; int n = 0;
@@ -201,13 +253,7 @@ static void run(char *l) {
     if (v[1]) { uint8_t b[4] = {0x0D, (uint8_t)(v[1] >> 8), (uint8_t)v[1], o}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5); }  // BUSY may carry something else here
     Serial.printf("BIN %u %u %u\n", nb * 32, cy, getCpuFrequencyMhz()); for (size_t i = 0; i < nb * 32;) i += Serial.write(cap + i, min<size_t>(512, nb * 32 - i));
   } else if (!strcmp(c, "A")) {                      // converter bits: value for 0x0587, SPI mode 0-3, bytes (at most 32704). SPI3 as slave, clocked by the radio on MISO, data DIO1 -> BIN bytes
-    static int have = -1; uint32_t nb = min<uint32_t>(v[2], 32704) & ~63u;
-    if (have != (int)v[1]) {
-      if (have >= 0) spi_slave_free(SPI3_HOST); have = -1;
-      spi_bus_config_t b = {}; b.mosi_io_num = DIO1_; b.miso_io_num = -1; b.sclk_io_num = MISO_; b.quadwp_io_num = b.quadhd_io_num = -1; b.max_transfer_sz = 32768;
-      spi_slave_interface_config_t k = {}; k.mode = v[1] & 3; k.spics_io_num = 1; k.queue_size = 1;  // GPIO1 is only read, and replaced by a constant below
-      if (spi_slave_initialize(SPI3_HOST, &b, &k, SPI_DMA_CH_AUTO) != ESP_OK) { Serial.println("ERR slave"); return; } have = v[1];
-    }
+    uint32_t nb = min<uint32_t>(v[2], 32704) & ~63u; if (!slave(v[1])) { Serial.println("ERR slave"); return; }
     esp_rom_gpio_connect_in_signal(GPIO_MATRIX_CONST_ONE_INPUT, SPI3_CS0_IN_IDX, false);
     static spi_slave_transaction_t t; t = {}; t.length = nb * 8; t.rx_buffer = cap; memset(cap, 0, nb); uint8_t o = 0;
     if (!rdreg(0x587, &o, 1) || spi_slave_queue_trans(SPI3_HOST, &t, 0) != ESP_OK) { Serial.println("ERR queue"); return; }
@@ -217,6 +263,7 @@ static void run(char *l) {
     uint8_t b[4] = {0x0D, 0x05, 0x87, o}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5);
     spi_slave_transaction_t *d; if (spi_slave_get_trans_result(SPI3_HOST, &d, pdMS_TO_TICKS(100)) != ESP_OK) { Serial.println("ERR result"); return; }
     Serial.printf("BIN %u %u\n", nb, (unsigned)d->trans_len); for (size_t i = 0; i < nb;) i += Serial.write(cap + i, min<size_t>(512, nb - i));
+  } else if (!strcmp(c, "L")) { linear(v[0], v[1], v[2]);   // linear stream: samples at 250 kSa/s, gain as a power of two, 1 for 8 bit -> BIN bytes, int16 I, Q, then a status line
   } else if (!strcmp(c, "S")) {                      // stream: samples (multiple of 4), clocks per sample, value for 0x0587, shift of the sampling instant in clocks (0 to step - 1) -> BIN bytes, data, then a status line
     static pcnt_unit_handle_t u = nullptr;
     if (!u) {
@@ -279,7 +326,7 @@ static void run(char *l) {
 }
 void setup() {
   esp_task_wdt_deinit();  // the sampler keeps core 0 busy
-  Serial.setRxBufferSize(2048); Serial.begin(115200);
+  Serial.setRxBufferSize(2048); Serial.setTxBufferSize(16384); Serial.begin(115200);
   pinMode(CS_, OUTPUT); digitalWrite(CS_, HIGH); pinMode(RST_, OUTPUT); digitalWrite(RST_, HIGH);
   pinMode(BUSY_, INPUT); pinMode(DIO1_, INPUT); pinMode(RXEN_, OUTPUT); digitalWrite(RXEN_, LOW);
   SPI.begin(SCK_, MISO_, MOSI_, -1); SPI.beginTransaction(SPISettings(hz, MSBFIRST, SPI_MODE0));

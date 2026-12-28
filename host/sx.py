@@ -75,6 +75,16 @@ class SX:
         self.s.reset_input_buffer(); self.s.write(f"A {0x47} {mode} {n}\n".encode()); q = self.s.readline().split()
         if q[:1] != [b"BIN"]: raise RuntimeError(q)
         b = np.frombuffer(self.s.read(int(q[1])), np.uint8); return np.unpackbits(b) * 2. - 1    # the length counted by the driver is always 0, but the buffer is filled
+    def linear(self, n, shift=4, bits=8):
+        """n continuous complex samples at 250 kSa/s from the converter bits (bits: 8 or 16 per component, 1 = full scale), usable to about +/-80 kHz; and the status line"""
+        self.s.reset_input_buffer(); self.s.write(f"L {n} {shift} {int(bits == 8)}\n".encode()); q = self.s.readline().split()
+        if q[:1] != [b"BIN"]: raise RuntimeError(q)
+        b = bytearray(); need = int(q[1])
+        while len(b) < need:
+            c = self.s.read(min(65536, need - len(b)))
+            if not c: raise RuntimeError("stream stalled at %d of %d" % (len(b), need))
+            b += c
+        x = np.frombuffer(bytes(b), np.int8) / 128. if bits == 8 else np.frombuffer(bytes(b), "<i2") / 32768.; return x[0::2] + 1j * x[1::2], self.s.readline().decode().strip()
     STEP = {0x09: 16, 0x0A: 32, 0x0B: 64, 0x0C: 128, 0x0D: 256, 0x11: 20, 0x12: 40}   # clocks of 16 MHz per sample, by FSK bandwidth code
     def stream(self, n, step=16, mode=0x44, trim=None):
         """n continuous complex samples of one bit per component at 16 MHz / step, in FSK receive; and the status line"""

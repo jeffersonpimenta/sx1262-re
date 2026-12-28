@@ -181,6 +181,12 @@ Register 0x0587 = 0x47 in receive (FSK, and the same activity in LoRa): MISO is 
 - Level sweep: 5 dB steps give 3.0 to 5.3 dB from -35 to 0 dB, 31 dB in total for 35 dB sent.
 - The noise is higher than in the one bit stream: use the one bit stream for weak signals, the converter for strong ones side by side.
 
+### Continuous linear I/Q (`exp67`)
+- Firmware command `L`: circular DMA of the 32 Mbit/s, a table based filter to 4 MSa/s, then a 128 tap complex filter to 250 kSa/s, on the second core. `python host/iq.py lin`.
+- 8 bit components: 10 s, 2.5 million samples, nothing lost, processor load 86 % (needs -O2; with -Os 99 %). 16 bit components lose about a quarter over USB.
+- One lost sample would turn the phase of the test tone by about 52 degrees; the largest step between 2 ms blocks was 10 degrees.
+- Two tones sent 20 dB apart: measured 20.1 dB apart, false line at 2 f1 - f2 42 dB below the strong tone (one bit I/Q: 25.6 dB below).
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.

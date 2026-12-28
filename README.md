@@ -5,7 +5,7 @@ Undocumented functions of the Semtech SX1262, found on a Seeed Wio-SX1262 with a
 ## What works
 - **Live I/Q from the radio.** In FSK receive, writing `0x44` to register `0x0587` turns BUSY into a 16 MHz clock and MISO into I (clock high) and Q (clock low),
   one bit each, at up to 1 MSa/s. The firmware streams it over USB without loss. SPI cannot be read meanwhile; writing the old value restores it.
-- **Raw converter bits.** `0x0587` = `0x47` puts the 32 Mbit/s sigma-delta output on DIO1 with its clock on MISO: a linear receiver, 8 ms at a time, 250 kHz intermediate frequency.
+- **Raw converter bits.** `0x0587` = `0x47` puts the 32 Mbit/s sigma-delta output on DIO1 with its clock on MISO: a linear receiver at 250 kHz intermediate frequency. The firmware filters it to 250 kSa/s I/Q and streams it without loss.
 - **Software receivers on the one bit stream:** QPSK, which the chip cannot demodulate, and LoRa symbols.
 - **Frequency modulation through registers.** During a carrier, writes to `0x088b` to `0x088e` change the frequency at once.
 - **Output power register** `0x0883`: the low 5 bits are dB above -9 dBm.
