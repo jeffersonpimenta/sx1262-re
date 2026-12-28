@@ -157,6 +157,17 @@ Method: the radio sends one packet at -9 dBm, the HackRF records it and plays it
 - 0x06be bit 6: 16 of 60 against 3 of 60, p = 0.001, just missing the limit set before the run. Not claimed. One flip between 0x06b0 and 0x06bf stops reception until the
   next setup; which one is not known.
 
+## Raw converter bits on a pin (`exp60` to `exp63`)
+Register 0x0587 = 0x47 in receive (FSK, and the same activity in LoRa): MISO is a 32 MHz clock and DIO1 the one bit output of the sigma-delta converter.
+- Noise is shaped as expected: -89 dB/Hz below 2 MHz, -74 dB/Hz at 5 to 15 MHz.
+- The signal is real, at an intermediate frequency of 250 kHz: a tone at offset d appears at |d - 3.5 + 250| kHz. Predicted before the run, right for 11 of 12 tones
+  from -600 to +500 kHz; the one at +500 kHz was below the noise peaks.
+- It is before the channel filter, so it covers more than the channel, and it is not limited to one bit after filtering.
+- Fix the gain at the maximum (0x089f = 4; 0x08ac = 0x96 for more), or the automatic gain hides signals inside the channel.
+- A strong tone was 27 dB above the noise in a bin of about 1.7 kHz, with an amplitude of 0.02 of a possible 0.5. The level follows dB by dB only while above the noise (top 15 dB tested).
+- Read DIO1 in the high half of the clock. BUSY is active 2 % of the time in this mode and adds nothing (24.0 against 24.1 dB). Where the Q branch comes out is unknown.
+- In LoRa receive no value from 0x40 to 0x4f gives I/Q. At 0x41 and 0x4f BUSY was active only with packets; not examined yet.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
