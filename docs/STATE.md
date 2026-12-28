@@ -187,6 +187,36 @@ Register 0x0587 = 0x47 in receive (FSK, and the same activity in LoRa): MISO is 
 - One lost sample would turn the phase of the test tone by about 52 degrees; the largest step between 2 ms blocks was 10 degrees.
 - Two tones sent 20 dB apart: measured 20.1 dB apart, false line at 2 f1 - f2 42 dB below the strong tone (one bit I/Q: 25.6 dB below).
 
+### Linear or one bit? (`exp68`)
+Same LoRa symbols (SF7), same demodulator, about 720 symbols each. The one bit stream is about 20 dB more sensitive; the linear one is for strong signals side by side.
+
+| Level | one bit wrong | linear wrong |
+|---|---|---|
+| 0 dB | 0 % | 0 % |
+| -10 dB | 0 % | 16.5 % |
+| -20 dB | 0 % | 90 % |
+| -30 dB | 4.0 % | 99 % (chance) |
+
+The noise of the converter stream does not depend on the receiver gain. Its origin is unknown.
+
+## Receive gain has a fourth level (`exp69` to `exp73`)
+- Only the low two bits of 0x08ac set the gain: 0x94 (default) gives gain code 76 in 0x08c0, 0x95 92, 0x96 (documented as boosted) 108, 0x97 124.
+- LoRa packets received near the limit, antenna isolated so that the noise of the chip counts, about 49 packets for each value:
+
+| Level | 0x94 | 0x95 | 0x96 | 0x97 |
+|---|---|---|---|---|
+| -3 dB | 51 % | 84 % | 88 % | 88 % |
+| -4.5 dB | 0 % | 23 % | 47 % | 66 % |
+| -6 dB | 0 % | 0 % | 0 % | 8 % |
+
+- Confirmed with a rule fixed before the run (`exp73`, level -5 dB, random order in pairs): 0x97 received 280 of 410 packets, 0x96 162 of 410, p = 8e-17.
+- With the antenna connected the noise from outside hides the difference here (`exp70`). Behaviour with strong signals and other modes is not tested.
+
+## Noise on this board (`exp71`)
+- Antenna isolated (pin 38 low): -114.5 dBm in 234 kHz, 6 dB above thermal. Antenna connected: about -97 dBm at 860 to 960 MHz. So the noise comes in through the antenna,
+  from the surroundings (PC, USB or the board itself; not separated).
+- Fast SPI traffic at 8 MHz during receive raises the noise at multiples of 8 MHz (864, 872 ... 960 MHz) by up to about 20 dB. Do not read registers while listening for weak signals there.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.

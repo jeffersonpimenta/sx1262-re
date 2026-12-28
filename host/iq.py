@@ -17,14 +17,14 @@ def receive(r, f, rate, n, gain="auto"):
     return z, st
 def receive_adc(r, f, gain="max", dec=32):
     """about 8 ms at 32 MSa/s / dec from the sigma-delta bits; linear, unlike receive(); boosted gain. One real branch: the mirror band 500 kHz below f folds in"""
-    r.standby(); r.fsk(bw=0x09); r.freq(f); r.x(8, 0, 0, 0, 0, 0, 0, 0, 0); r.rx(); r.wr(0x8AC, 0x96); r.wr(0x89F, GAIN[gain])
+    r.standby(); r.fsk(bw=0x09); r.freq(f); r.x(8, 0, 0, 0, 0, 0, 0, 0, 0); r.rx(); r.wr(0x8AC, 0x97); r.wr(0x89F, GAIN[gain])
     try: x = r.adc(mode=1)
     finally: r.wr(0x89F, 7); r.wr(0x8AC, 0x94)
     n = np.arange(len(x)); h = np.sinc((np.arange(1025) - 512) * 2 * 240e3 / 32e6) * np.blackman(1025); h /= h.sum(); L = 1 << 19
     return 2 * np.fft.ifft(np.fft.fft(x * np.exp(-2j * np.pi * 250e3 / 32e6 * n), L) * np.fft.fft(h, L))[1024:len(x)][::dec]
 def receive_linear(r, f, n, gain="max", shift=4, bits=8):
     """n continuous linear samples at 250 kSa/s; raise shift for weak signals, lower it when the samples reach +/-1"""
-    r.standby(); r.fsk(bw=0x09); r.freq(f); r.x(8, 0, 0, 0, 0, 0, 0, 0, 0); r.rx(); r.wr(0x8AC, 0x96); r.wr(0x89F, GAIN[gain])
+    r.standby(); r.fsk(bw=0x09); r.freq(f); r.x(8, 0, 0, 0, 0, 0, 0, 0, 0); r.rx(); r.wr(0x8AC, 0x97); r.wr(0x89F, GAIN[gain])
     try: return r.linear(int(n), shift, bits)
     finally: r.wr(0x89F, 7); r.wr(0x8AC, 0x94)
 def polar(w, early=1):
