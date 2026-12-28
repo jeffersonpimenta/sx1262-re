@@ -120,13 +120,18 @@ FSK receive, gain in use read from 0x08bf/0x08c0 with a strong tone and with non
 - Software LoRa SF10, 125 kHz: 0 errors in 186 symbols at -71, -90 and -99 dBm, 53 % at -103 dBm, 100 % with the transmitter off (`exp27`).
 - Never send unknown SPI commands blindly: one of them could write one-time memory.
 
-## LoRa receiver state (`exp44` to `exp46`)
+## LoRa receiver state (`exp44` to `exp48`)
+Method: the radio sends one packet at -9 dBm, the HackRF records it and plays it back to the same radio (`exp47`). It is received with the right payload at 0, +5, -5 and +15 kHz.
+
 | Register | Meaning | Evidence |
 |---|---|---|
-| 0x074d:0x074e | counter of detected preambles, 16 bits | +116 in 1.5 s with endless up-chirps; +0 with nothing, a tone or down-chirps; ResetStats, standby and writing do not clear it |
-| 0x0773 | receiver state: 1 searching, 2 preamble found | 2 for 82 % of the reads with a preamble, always 1 without |
-| 0x0709 | 0 while up-chirps are received, 1 otherwise | `exp44` |
-| 0x0707 | bit 7 drops with every new detection | 164 changes per second against 137 of 0x0773 |
+| 0x0773 | receiver state: 1 search, 2 preamble, 3 sync word, 5 header and payload | one packet: 2 for 7.3 ms, 3 for 2.0 ms, 5 for 39.3 ms, then 1; the packet lasts 51.8 ms |
+| 0x074d:0x074e | counter of preamble detections that did not end in the right sync word, 16 bits | wrong sync word: +47 for 24 packets, twice; right one: +0 and +1; also counts endless up-chirps, not a tone, down-chirps or noise |
+| 0x0709, 0x0707 | flags that change with packets, meaning unknown | 0x0709 holds 64 or 0 for tens of ms |
+| 0x0771 | level after the channel filter, held high during the payload | about 102 against 70 |
+
+- ResetStats, standby and writing do not clear the counter. It rises by two per packet with a wrong sync word; one had been predicted. Probably the preamble is found again.
+- About one reply in 40 of GetStats or GetDeviceErrors is wrong or shifted by one byte. Compare two reads.
 
 - Refuted: 0x074d:0x074e as frequency error. A first run in rising order of offset looked linear, only because time passed; shuffled, the correlation is 0.004.
 
