@@ -240,7 +240,10 @@ The HackRF plays the recorded packet with a carrier jump of +400 kHz in the payl
 - Controls: no jump and none written 123 of 123 right; jump on one side only 0 of 123, both ways.
 - Written 20.7 to 22.3 ms into the payload: 212 of 212 packets right. From 23.5 ms on: 1 of 243. The useful window is about 2 ms, two symbols of SF7, wide enough for control
   from a PC over USB (a write takes about 1.4 ms there).
-- Tested with one packet, one jump of +400 kHz, SF7, 125 kHz. The transmit side was the HackRF; the same with a second SX1262 is not tested.
+- Transmit side (`exp86`): the same write during a packet sent by the SX1262 moves it from 920.0 to 920.4 MHz (24.6 and 27.6 ms on air, level equal within 0.4 dB).
+- Both ends (`exp87`): that packet, recorded and played back by the HackRF, is received with the matching jump: 65 of 72 with the right payload when written 8 to 12 ms after
+  the start of the payload; 0 of 84 without the jump.
+- Tested with SF7, 125 kHz, one jump of +400 kHz, one radio on both ends. Two radios with different crystals are not tested.
 
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
