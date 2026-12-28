@@ -308,6 +308,12 @@ Both registers keep their meaning at SF7 to SF10. SF5 received few packets with 
 - 0x0772 follows it within 0.4 to 0.9 dB rms. 0x0770 follows the level in half steps or less; meaning unknown.
 - 0x076e and 0x0771 depend on the level and on the sign of the offset (`exp97`: up to 28 counts lower with the transmitter above the receiver). Reason unknown.
 
+## When the frequency error and the level are ready (`exp99`, `exp100`)
+Two kinds of packets in turn (-8 and +8 kHz, 10 dB apart), SF7, 125 kHz, 204 packets:
+- 0x076b changes to the new packet 8.7 ms (8.3 to 9.2) after 0x0773 becomes 5, about 8 symbols, the length of the header. It is available long before the packet ends.
+- It then stays fixed: a drift of +/-600 Hz over the payload does not move it (`exp99`).
+- 0x076f changes only when the packet is over (state back to 1).
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
