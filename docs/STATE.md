@@ -223,10 +223,17 @@ The noise of the converter stream does not depend on the receiver gain. Its orig
 
 ## Fast scan: retuning during receive (`exp78` to `exp80`)
 - Writing 0x088b to 0x088e during FSK receive retunes the receiver at once. A tone at a random place in 903 to 927 MHz was found in 10 of 10 sweeps, with the level of a
-  proper SetRx within 1 dB, up to 11 MHz from the frequency at which receive was entered (farther is not tested).
+  proper SetRx within 1 dB, up to 11 MHz from the frequency at which receive was entered (farther: see below).
 - Firmware command `W`: 131 steps of 200 kHz (26 MHz) in 7.7 ms with 10 us settling, tone right in 12 of 12, level within 1 dB. `python host/iq.py scan`.
 - The SPI traffic makes lines at multiples of its clock; they move with the clock as predicted. The tool sweeps with 16 and 11.43 MHz and takes the lower reading,
   which leaves only common multiples (every 80 MHz).
+
+### Range, and the band divider 0x08dd (`exp81` to `exp83`)
+- Receive entered anywhere from 700 to 1350 MHz can be retuned to 917.3 MHz by the frequency word alone, tone within 1 dB of a proper entry. From 430, 500 and 600 MHz not at all.
+- Reason: 0x08dd, set by the chip on entry: 0x12 up to 316 MHz, 0x09 up to 632 MHz, 0x00 above. Two fields of 3 bits with the same value, division by 2 to that power.
+- Written before the run: entered at 500 MHz, 0x08dd = 0 makes the jump to 917.3 MHz work. True for 440, 500 and 600 MHz (tone -69 dBm, like a proper entry). With only one of
+  the two fields changed there is no reception. The way down (entered high, received at 433 MHz) is not tested on the air.
+- 0x0811 to 0x0817 change at 905.5, 916.3 and 932.3 MHz; 0x08d6 near 400 MHz: 0x74 below, 0x70 above. Meaning unknown.
 
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
