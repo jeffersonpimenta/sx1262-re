@@ -37,6 +37,7 @@ Checked on 2026-12-28 in RadioLib (master), the datasheet and a GitHub code sear
 | 0x076e, 0x0771 | level after the channel filter, about 1 per dB | seen (36, 48) |
 | 0x076b to 0x076d | frequency error (known); one count is bandwidth / 2^20 Hz | checked (98) |
 | 0x076f | level of the last packet: RssiPkt + 173 (125, 250 kHz) or + 170 (500 kHz) | checked (98) |
+| 0x0774 | payload length from the received header, readable during the packet | checked (101) |
 | 0x0795 | signal to noise ratio live, signed, 1/4 dB; valid during the payload | checked (77) |
 | 0x0707, 0x0709, 0x0796 | change with the signal, meaning unknown | open |
 

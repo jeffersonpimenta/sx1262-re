@@ -314,6 +314,12 @@ Two kinds of packets in turn (-8 and +8 kHz, 10 dB apart), SF7, 125 kHz, 204 pac
 - It then stays fixed: a drift of +/-600 Hz over the payload does not move it (`exp99`).
 - 0x076f changes only when the packet is over (state back to 1).
 
+## Received header during the packet (`exp101`)
+Seven kinds of packets (length 20, 27, 33; coding rate 1, 2, 4; with and without CRC), registers read 11 ms after the start of the payload, 14 snapshots each (3 for one kind).
+- 0x0774 = payload length from the header, in all seven kinds. The receiver itself was set to 255.
+- 0x0749 bits 4 to 6 = coding rate of the packet. 0x076b bit 4 = CRC present (30 with, 20 without).
+- 0x0788, 0x0789, 0x078e to 0x0790 also differ between the kinds; meaning not examined. 0x0758 rises in the order of the test, not with the header.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
@@ -330,3 +336,7 @@ Two kinds of packets in turn (-8 and +8 kHz, 10 dB apart), SF7, 125 kHz, 204 pac
 ## Next
 1. Lower the unwanted lines of `iq.py tx`. 2. Function of 0x08f3, 0x0796, 0x0707, 0x0709.
 3. Better demodulation of one bit samples. 4. Faster steps (DMA) for wider modulation.
+
+## Paused on 2026-12-28 at the user's request
+Board still runs the probe firmware; Meshtastic is not restored. Last experiment: `exp101`. Next candidates: FSK counterpart of the live header; hop down to 433 MHz in receive;
+0x0788 to 0x0790; bandwidth codes 11 to 15; the weak spot of hopping reception (`exp90`); poor reception of SF5 (`exp96`).
