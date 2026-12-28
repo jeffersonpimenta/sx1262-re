@@ -31,7 +31,7 @@ def analyse(got):
         A = ALPH[name]; y, s, e, f = receive(z, A[i], int(1e6 / baud)); w = int((np.abs(y[:, None] - A).argmin(1) != i[:len(y)]).sum()); print("%-5s %5.2f kBd delay %s: EVM %5.1f %%, symbols wrong %4d of %d, offset %.0f Hz | %s" % (name, baud / 1e3, d, 100 * e, w, len(y), f, st.split(" status")[0]), flush=True)
 if __name__ == "__main__":
     rng = np.random.default_rng(5); jobs = [("16QAM", 12.5e3, d, 250) for d in (-2, -1, 0, 1, 2)] + [(m, b, None, n) for b, n in ((12.5e3, 800), (25e3, 1500), (31.25e3, 2000)) for m in ("QPSK", "8PSK", "16QAM")]; got = []
-    D = float(sys.argv[1]) if len(sys.argv) > 1 else 0.
+    D = float(sys.argv[1]) if len(sys.argv) > 1 else -1.
     with SX() as r, HackRF(fs=FS) as h:
         r.init(F0); r.cmd("f", 16000000)
         for name, baud, d, nsym in jobs:

@@ -76,12 +76,13 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 
 | Rate | QPSK | 8PSK | 16QAM |
 |---|---|---|---|
-| 12.5 kBd | 0 of 768 wrong, EVM 5.6 % | 0 of 768, 5.3 % | 0 of 768, 5.1 % |
-| 25 kBd | 0 of 1468, 10.9 % | 0 of 1468, 10.1 % | 0 of 1468, 10.5 % |
-| 31.25 kBd | 0 of 1968, 13.7 % | 0 of 1968, 12.7 % | 1 of 1968, 13.4 % |
+| 12.5 kBd | 0 of 768 wrong, EVM 2.2 % | 0 of 768, 1.7 % | 0 of 768, 2.4 % |
+| 25 kBd | 0 of 1468, 3.6 % | 0 of 1468, 3.1 % | 0 of 1468, 3.7 % |
+| 31.25 kBd | 0 of 1968, 4.6 % | 0 of 1968, 3.8 % | 0 of 1968, 4.8 % |
 
 - Control with an unrelated symbol list: 74 to 96 % wrong, as expected by chance.
-- Best with the amplitude sent one step (8 us) earlier: EVM 2.8 % at 12.5 kBd in one short burst. Long bursts above used no shift.
+- The amplitude must be sent one step (8 us) earlier than the frequency, as in the table. Without the shift EVM was 5 to 14 %.
+- Receiver trap: the offset between the crystals moved from 3.3 to 3.6 kHz in an hour and left a too narrow search range, which looked like bad modulation.
 - The phase walks slowly in long bursts. Without tracking, 16QAM had 26 of 800 wrong (`exp33`). Late register writes add a phase error that stays,
   so the frequency is written first in each step. At 160 k steps/s most writes were late and nothing could be decoded.
 - NSS must stay high about 200 ns between two fast writes.
@@ -100,9 +101,26 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 - GetDeviceErrors sometimes returns bits that are not in the datasheet (0x3000, 0x4000, 0xff00). At most one in 40 reads after a mode change, then 0:
   treated as a bad read, not as an error of the chip. Read it twice.
 
+## Receive gain control (`exp39` to `exp41`)
+FSK receive, gain in use read from 0x08bf/0x08c0 with a strong tone and with none. None of these registers is in the datasheet or in RadioLib.
+
+| Register | Reset | Effect |
+|---|---|---|
+| 0x089f, 3 bits | 07 | 7 automatic; 0 to 3 gain fixed at the minimum; 4 to 6 fixed at the maximum |
+| 0x089c, 5 bits | 01 | 1 automatic; 2 automatic with a lower target; 0 and 0x10 up fixed at the maximum; 3 and above fixed at the minimum |
+| 0x089b bit 1 | 0 | holds 0x08c0 at 28 while 0x08bf still follows the signal |
+| 0x089d, 0x089e | 53, 06 | shift the power reading; 0x089d bit 7 and 0x089e bits 2 and 3 also move the gain |
+| 0x08a0 bit 7 | 0 | lower gain, automatic |
+
+- 0x08be is not corrected for a fixed gain: it runs into 0 or 255.
+- No second bit: DIO1 goes through about four periods over the range of the tone and adds at most 0.07 bit per sample at any gain, against up to 0.99 bit from MISO.
+  Lower gain only makes the I/Q noisier. The stream stays at one bit per component.
+- Software LoRa SF10, 125 kHz: 0 errors in 186 symbols at -71, -90 and -99 dBm, 53 % at -103 dBm, 100 % with the transmitter off (`exp27`).
+- Never send unknown SPI commands blindly: one of them could write one-time memory.
+
 ## Open problems
 - Never open the probe's serial port while another experiment runs: it hung the HackRF once.
 
 ## Next
-1. 16QAM again with the amplitude one step earlier. 2. Function of 0x08f3, 0x0795, 0x0796.
-3. Better demodulation of one bit samples; SF10 in software. 4. Faster steps (DMA) for wider modulation.
+1. 64QAM and faster symbols. 2. Function of 0x08f3, 0x0795, 0x0796.
+3. Better demodulation of one bit samples. 4. Faster steps (DMA) for wider modulation.
