@@ -254,7 +254,10 @@ The HackRF plays the recorded packet with a carrier jump of +400 kHz in the payl
 | 2.048 ms | 16 | 54 of 55 | 0 of 19 |
 | 1.024 ms (each symbol) | 32 | 41 of 55 | 0 of 21 |
 
-- The timing may be off by -1.6 to +0.8 ms at a jump every 4 ms. One setting in between (0.0 ms) gave only 7 of 16; the reason is unknown.
+- With the timing tuned (`exp90`) a jump at every symbol works too: 125 of 126 right for shifts of -0.3 to +0.1 ms. The 41 of 55 above were taken at -0.47 ms, near the edge
+  (-0.5 ms: 22 of 42, +0.3 ms: 5 of 42).
+- At a jump every 4 ms the timing may be off by -1.6 to +0.8 ms, but there is a real weak spot between -0.1 and +0.2 ms (down to 16 of 28, in several separate runs),
+  while -0.6 to -0.4 and +0.3 to +0.6 ms give 195 of 196. Reason unknown.
 - Reception tested with SF7, 125 kHz, one radio on both ends. Two radios with different crystals are not tested.
 
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
