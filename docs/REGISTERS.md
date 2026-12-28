@@ -24,7 +24,8 @@ All settings are lost at reset. Read registers at up to 16 MHz SPI clock, but co
 | 0x0773 | receiver state: 1 search, 2 preamble, 3 sync word, 5 header and payload | checked (48) |
 | 0x074d:0x074e | counter of preambles without the right sync word | checked (46, 48) |
 | 0x076e, 0x0771 | level after the channel filter, about 1 per dB | seen (36, 48) |
-| 0x0707, 0x0709, 0x0795, 0x0796 | change with the signal, meaning unknown | open |
+| 0x0795 | signal to noise ratio live, signed, 1/4 dB; valid during the payload | checked (77) |
+| 0x0707, 0x0709, 0x0796 | change with the signal, meaning unknown | open |
 
 ## FSK modem
 | Register | Meaning | Status |

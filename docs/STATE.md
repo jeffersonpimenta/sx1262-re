@@ -94,7 +94,7 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 |---|---|---|
 | 0x08bd | fast power reading in LoRa receive, -value/2 dBm | same value as 0x08be in FSK for the same tones; 0x08be reads 255 in LoRa |
 | 0x076e, 0x0771 | level after the LoRa channel filter, about 1 per dB | rise 9 to 10 for the last 10 dB steps; fall back to the noise value for tones 100 kHz off |
-| 0x0795 | falls and gets steadier with a stronger signal, function unknown | 206 +/-4 without tone, 194 +/-1 with the strongest |
+| 0x0795 | live signal to noise ratio, see `exp77` | |
 | 0x08c9, 0x08ca (0x08c8 low bits) | calibration word of the synthesizer, set at each entry to receive | fixed during receive, repeats per frequency (25 frequencies, 5 shuffled rounds), drifts slowly, ignores the signal |
 | 0x08f3 | unknown; 0 to 5, changes on every read in receive, 0 in standby | does not follow the signal |
 
@@ -131,6 +131,8 @@ Method: the radio sends one packet at -9 dBm, the HackRF records it and plays it
 
 - ResetStats, standby and writing do not clear the counter. It rises by two per packet with a wrong sync word; one had been predicted. Probably the preamble is found again.
 
+- 0x0795 is the signal to noise ratio live, signed, in quarters of a dB (`exp76`, `exp77`). During the payload it agrees with SnrPkt within 0.9 dB at nine levels from
+  -7 to +12 dB (mean +0.5). During preamble and sync word it reads up to 9 dB too low. It moves only once a preamble is found; with noise, a tone or another spreading factor it stays near -12 dB.
 - Refuted: 0x074d:0x074e as frequency error. A first run in rising order of offset looked linear, only because time passed; shuffled, the correlation is 0.004.
 
 ## FSK receiver (`exp49` to `exp52`)
@@ -233,5 +235,5 @@ The noise of the converter stream does not depend on the receiver gain. Its orig
 - Never open the probe's serial port while another experiment runs: it hung the HackRF once.
 
 ## Next
-1. Lower the unwanted lines of `iq.py tx`. 2. Function of 0x08f3, 0x0795, 0x0796.
+1. Lower the unwanted lines of `iq.py tx`. 2. Function of 0x08f3, 0x0796, 0x0707, 0x0709.
 3. Better demodulation of one bit samples. 4. Faster steps (DMA) for wider modulation.
