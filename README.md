@@ -1,0 +1,22 @@
+# sx1262-re
+
+Undocumented functions of the Semtech SX1262, found on a Seeed Wio-SX1262 with a XIAO ESP32-S3 and checked with a HackRF One.
+
+## What works
+- **Live I/Q from the radio.** In FSK receive, writing `0x44` to register `0x0587` turns BUSY into a 16 MHz clock and MISO into I (clock high) and Q (clock low),
+  one bit each, at up to 1 MSa/s. The firmware streams it over USB without loss. SPI cannot be read meanwhile; writing the old value restores it.
+- **Software receivers on that stream:** QPSK, which the chip cannot demodulate, and LoRa symbols.
+- **Frequency modulation through registers.** During a carrier, writes to `0x088b` to `0x088e` change the frequency at once.
+- **Output power register** `0x0883`: the low 5 bits are dB above -9 dBm.
+- **ROM window.** Bit 4 of `0x0610` shows the ROM (16 of the 22 bits of each CoolRISC 816 instruction) and the patch RAM. Own code runs from there.
+
+Results, limits and failed attempts are in [docs/STATE.md](docs/STATE.md). Each `host/expNN_*.py` is one experiment.
+
+## Warnings
+- Do not use `0x04` instead of `0x44`: it puts test data on DIO2, which drives the antenna switch on this module.
+- `0x0883` acts at once and can raise the output to the maximum of the chip. Follow your local radio rules.
+- The ROM is Semtech's code. This repository does not contain it; the scripts read it from your own chip.
+
+## Use
+Build `firmware/` with PlatformIO (it replaces the firmware on the board), then run the experiments from `host/` with Python, NumPy and pyserial.
+`host/hackrf.py` expects libhackrf from radioconda.
