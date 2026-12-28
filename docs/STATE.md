@@ -271,6 +271,22 @@ Packets of the SX1262 at -9 dBm, measured by the HackRF.
 | bandwidth code 7, receive | the same as code 5 (250 kHz): 8 of 8 packets of code 5 received | none |
 | bandwidth codes 11 to 15 | about 40 kHz wide, longer than 150 ms at SF7 (cut by the timeout) | not examined |
 
+## Coding rates (`exp94`, `exp95`)
+- Value 0 (not in the datasheet table 13-49; RadioLib counts with it in its time on air): no redundancy. 32 bytes at SF7 take 61.9 ms instead of 72.2 ms with 4/5, 14 % less, and are received
+  by the same chip with the right payload and CRC. Values 8 and 9 are sent, but always end in a CRC error.
+- Values 5, 6 and 7 are the long interleaver, documented in the newer datasheet and in RadioLib. Measured here: packets right after a block of symbols in the payload was replaced by noise,
+  9 random places each:
+
+| Noise burst, symbols | 0 | 1 | 2 | 3 | 4 | 6 |
+|---|---|---|---|---|---|---|
+| 0 (none) | 9 | 4 | 0 | 0 | 0 | 0 |
+| 1 (4/5) | 9 | 9 | 4 | 0 | 0 | 0 |
+| 5 (4/5 long) | 9 | 9 | 8 | 8 | 8 | 8 |
+| 2 (4/6) | 9 | 9 | 9 | 2 | 4 | 0 |
+| 6 (4/6 long) | 9 | 9 | 9 | 9 | 7 | 9 |
+| 4 (4/8) | 9 | 9 | 9 | 9 | 6 | 2 |
+| 7 (4/8 long) | 9 | 9 | 9 | 9 | 9 | 9 |
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
