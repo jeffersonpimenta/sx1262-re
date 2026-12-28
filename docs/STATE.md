@@ -287,6 +287,19 @@ Packets of the SX1262 at -9 dBm, measured by the HackRF.
 | 4 (4/8) | 9 | 9 | 9 | 9 | 6 | 2 |
 | 7 (4/8 long) | 9 | 9 | 9 | 9 | 9 | 9 |
 
+## LoRa state and live SNR at other settings (`exp96`)
+16 bytes, packets of the radio itself played back by the HackRF. Durations from one capture each.
+
+| Setting | packets | SnrPkt | 0x0795 in the payload | 0x0773 = 2 | 0x0773 = 3 |
+|---|---|---|---|---|---|
+| SF7, 250 kHz | 35 | -1.0 dB | -0.5 dB | 3.8 ms (7.4 symbols) | 1.0 ms (2.0) |
+| SF9, 250 kHz | 18 | -1.1 dB | -0.8 dB | 14.2 ms (6.9) | 4.0 ms (2.0) |
+| SF9, 500 kHz | 29 | -7.0 dB | -6.5 dB | 7.7 ms (7.5) | 2.0 ms (2.0) |
+| SF10, 500 kHz | 18 | -7.0 dB | -6.5 dB | 15.6 ms (7.6) | 4.0 ms (2.0) |
+| SF5, 125 kHz | 6 | 0.9 dB | 1.2 dB | not caught | not caught |
+
+Both registers keep their meaning at SF7 to SF10. SF5 received few packets with a preamble of 8 symbols; reason not examined.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
