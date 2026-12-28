@@ -143,6 +143,20 @@ Method: the radio sends one packet at -9 dBm, the HackRF records it and plays it
   Clearing interrupts, reading the buffer or a second SetRx do not help (6 of 64). Leaving receive after each packet does: standby crystal or synthesizer, then SetRx,
   63 of 64; standby RC 62 of 64. LoRa continuous receive takes 17 of 17.
 
+### Fix without leaving receive (`exp55` to `exp59`)
+- After each packet write 0x089f = 0, then 7 (gain control off and on). Packets of 12.5 ms, two rounds each, payload checked:
+
+| Gap | nothing | 0x089f = 0, 7 | restart receive |
+|---|---|---|---|
+| 11 ms | 3 and 2 of 51 | 51 and 51 | 51 and 51 |
+| 4 ms | 3 and 1 of 73 | 73 and 72 | 72 and 72 |
+| 2 ms | 1 and 2 of 83 | 80 and 82 | 82 and 83 |
+
+- So the gain control has to be woken after a packet. Flipping and restoring bits of 0x0899, 0x089c or 0x089e works too (10 of 10 each; control 3 of 60).
+- With the gain fixed (0x089f = 0 or 4) no FSK packet is received at all: packet detection seems to need the automatic gain control.
+- 0x06be bit 6: 16 of 60 against 3 of 60, p = 0.001, just missing the limit set before the run. Not claimed. One flip between 0x06b0 and 0x06bf stops reception until the
+  next setup; which one is not known.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.

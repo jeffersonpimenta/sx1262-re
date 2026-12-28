@@ -12,6 +12,7 @@ Undocumented functions of the Semtech SX1262, found on a Seeed Wio-SX1262 with a
 - **Fast power reading**, about 110 k reads per second: `0x08be` in FSK, `0x08bd` in LoRa, both -value/2 dBm.
 - **Manual receive gain.** `0x089f`: 0 to 3 minimum, 4 to 6 maximum, 7 automatic.
 - **LoRa receiver state.** `0x0773` shows search, preamble, sync word and payload live; `0x074d:0x074e` counts preambles without the right sync word.
+- **FSK continuous receive that keeps receiving.** On this chip it goes deaf after one to three packets; writing 0, then 7 to `0x089f` after each packet cures it.
 - **ROM window.** Bit 4 of `0x0610` shows the ROM (16 of the 22 bits of each CoolRISC 816 instruction) and the patch RAM. Own code runs from there.
 
 Results, limits and failed attempts are in [docs/STATE.md](docs/STATE.md). Each `host/expNN_*.py` is one experiment.
