@@ -5,6 +5,8 @@
 #include <driver/gpio.h>
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
+#include <soc/gpio_reg.h>
+#include <driver/dedic_gpio.h>
 
 static const int SCK_ = 7, MISO_ = 8, MOSI_ = 9;
 static int CS_ = 41, RST_ = 42, BUSY_ = 40, DIO1_ = 39, RXEN_ = 38;  // board-to-board connector; "m" changes them
@@ -29,8 +31,27 @@ static bool rdreg(uint16_t a, uint8_t *o, size_t n) {
   if (!xfer(b, n + 4)) return false;
   memcpy(o, b + 4, n); return true;
 }
+static void wrreg(uint16_t a, uint8_t v) { uint8_t b[4] = {0x0D, (uint8_t)(a >> 8), (uint8_t)a, v}; xfer(b, 4); }
+static uint8_t stat() { uint8_t b[2] = {0xC0, 0}; return xfer(b, 2) ? b[1] : 0; }
+static uint8_t ref_[4096], live_[4096];  // activity of 0x0000-0x0fff: xor accumulated against the first pass
+static bool pass(uint8_t *acc, bool first) {
+  uint8_t b[64];
+  for (int a = 0; a < 4096; a += 64) { if (!rdreg(a, b, 64)) return false; if (first) memcpy(ref_ + a, b, 64); else for (int i = 0; i < 64; i++) acc[a + i] |= b[i] ^ ref_[a + i]; }
+  return true;
+}
 static void hex(const uint8_t *b, size_t n) { for (size_t i = 0; i < n; i++) Serial.printf("%02x", b[i]); }
 
+// Logic capture with the CPU's dedicated GPIO inputs: bit 0 DIO1, bit 1 BUSY, bit 2 MISO. Returns CPU cycles.
+static uint32_t IRAM_ATTR logic(uint8_t *p, uint32_t blocks) {
+  uint32_t t0, t1, v; portDISABLE_INTERRUPTS();
+#define S1(o) "ee.get_gpio_in %1\n s8i %1, %0, " #o "\n"
+#define S8(a,b,c,d,e,f,g,h) S1(a) S1(b) S1(c) S1(d) S1(e) S1(f) S1(g) S1(h)
+  asm volatile("rsr.ccount %0" : "=r"(t0));
+  asm volatile("loopnez %2, 1f\n"
+    S8(0,1,2,3,4,5,6,7) S8(8,9,10,11,12,13,14,15) S8(16,17,18,19,20,21,22,23) S8(24,25,26,27,28,29,30,31)
+    "addi %0, %0, 32\n 1:\n" : "+r"(p), "=&r"(v) : "r"(blocks) : "memory");
+  asm volatile("rsr.ccount %0" : "=r"(t1)); portENABLE_INTERRUPTS(); return t1 - t0;
+}
 static void run(char *l) {
   char *sv, *c = strtok_r(l, " ", &sv); if (!c) return;
   uint32_t v[4] = {0}; char *h = nullptr; int n = 0;
@@ -79,6 +100,32 @@ static void run(char *l) {
       for (int j = 15; j >= 0; j--) { put(2, tx[m][1 - j / 8] >> (j & 7) & 1); put(1, 1); rx[m] = rx[m] << 1 | gpio_get_level((gpio_num_t)MISO_); put(1, 0); }
       put(0, 1); delay(5); }
     Serial.printf("OK readback errors cs=%d sck=%d mosi=%d status=%02x busy_after_sleep=%d\n", bad[0], bad[1], bad[2], rx[0], digitalRead(BUSY_));
+  } else if (!strcmp(c, "B")) {                      // baseline activity: passes
+    if (!v[1]) memset(live_, 0, sizeof live_); bool ok = pass(live_, true); for (uint32_t i = 0; ok && i < v[0]; i++) ok = pass(live_, false);
+    int k = 0; for (uint8_t x : live_) k += x != 0; Serial.printf(ok ? "OK %d\n" : "ERR busy %d\n", k);
+  } else if (!strcmp(c, "F")) {                      // flip the 8 bits of a register, one at a time: address, passes -> per writable bit the newly live bytes
+    static uint8_t acc[4096]; uint8_t o, q; uint8_t s0 = stat(); rdreg(v[0], &o, 1); Serial.printf("OK %02x", o);
+    for (int bit = 0; bit < 8; bit++) {
+      wrreg(v[0], o ^ 1 << bit); rdreg(v[0], &q, 1); bool wr = (q ^ o) >> bit & 1; if (!wr) { wrreg(v[0], o); continue; }
+      delayMicroseconds(300); memset(acc, 0, sizeof acc); bool ok = pass(acc, true); for (uint32_t i = 0; ok && i < v[1]; i++) ok = pass(acc, false);
+      uint8_t s1 = stat(); wrreg(v[0], o); uint8_t s2 = stat(); Serial.printf(" b%d", bit);
+      if (!ok || (s1 ^ s0) & 0x70 || (s2 ^ s0) & 0x70) { Serial.printf(":LOST%02x%02x", s1, s2); break; }
+      int k = 0; for (int i = 0; i < 4096; i++) if (acc[i] && !live_[i] && i != (int)v[0] && k++ < 24) Serial.printf(",%03x:%02x", i, acc[i]); if (k > 24) Serial.printf(",+%d", k - 24);
+    }
+    Serial.println();
+  } else if (!strcmp(c, "h")) {                      // edges on DIO1 and BUSY without SPI traffic: microseconds -> samples, edges, high counts
+    uint32_t e[2] = {0}, hi[2] = {0}, k = 0, t = micros(), m[2] = {1u << (DIO1_ - 32), 1u << (BUSY_ - 32)}, p = REG_READ(GPIO_IN1_REG);
+    while (micros() - t < v[0]) for (int j = 0; j < 64; j++, k++) { uint32_t q = REG_READ(GPIO_IN1_REG); for (int i = 0; i < 2; i++) { if ((q ^ p) & m[i]) e[i]++; if (q & m[i]) hi[i]++; } p = q; }
+    Serial.printf("OK %u %u %u %u %u\n", k, e[0], hi[0], e[1], hi[1]);
+  } else if (!strcmp(c, "D")) {                      // logic capture: samples, register to set for its duration, value (register 0: none) -> BIN bytes cycles MHz
+    static dedic_gpio_bundle_handle_t bun = nullptr; esp_err_t e = ESP_OK;
+    if (!bun) { int io[3] = {DIO1_, BUSY_, MISO_}; dedic_gpio_bundle_config_t k = {}; k.gpio_array = io; k.array_size = 3; k.flags.in_en = 1; e = dedic_gpio_new_bundle(&k, &bun); }
+    if (e != ESP_OK) { Serial.printf("ERR bundle %d\n", e); return; }
+    uint32_t nb = min<uint32_t>(v[0], sizeof cap) / 32; uint8_t o = 0;
+    if (v[1]) { if (!rdreg(v[1], &o, 1)) { Serial.println("ERR busy"); return; } wrreg(v[1], v[2]); delayMicroseconds(50); }
+    uint32_t cy = logic(cap, nb);
+    if (v[1]) { uint8_t b[4] = {0x0D, (uint8_t)(v[1] >> 8), (uint8_t)v[1], o}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5); }  // BUSY may carry something else here
+    Serial.printf("BIN %u %u %u\n", nb * 32, cy, getCpuFrequencyMhz()); for (size_t i = 0; i < nb * 32;) i += Serial.write(cap + i, min<size_t>(512, nb * 32 - i));
   } else if (!strcmp(c, "e")) { digitalWrite(RXEN_, v[0]); Serial.println("OK"); }
   else if (!strcmp(c, "x") && h) {                   // raw transaction: hex bytes, returns MISO
     static uint8_t b[260]; size_t k = strlen(h) / 2; if (k > 260) { Serial.println("ERR long"); return; }

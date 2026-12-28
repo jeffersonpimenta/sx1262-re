@@ -14,14 +14,34 @@ Goal: find and document undocumented functions of the SX1262 (Wio-SX1262 on a XI
 ## Measured
 - Version string at 0x0320: `SX1261 V2D 2D02`. Reads of 0x0000 to 0xFFFF are safe (`exp01`): no hang in reset, standby, FSK and LoRa receive.
 - Contents are in 0x0000 to 0x0FFF. 0x1000 to 0x3FFF and 0xA000 to 0xFFFF read zero.
-- 0x4000 to 0x9FFF is not readable ROM: a constant repeated pattern (bc ee; from 0x8000 four bytes that changed after init).
+- 0x4000 to 0x9FFF reads a constant pattern unless the patch window is open (see below).
 - Register read rate at 16 MHz SPI: 93 k/s for 4 bytes, 110 k/s for 1 byte.
 - Moving in FSK receive: 0x0819 to 0x081c (random numbers, white, no trace of a tone), 0x08be, 0x08c9, 0x08ca, 0x08f3.
   More in LoRa receive: 0x074a, 0x076e, 0x0771, 0x0795, 0x0796, 0x08bd.
 - 0x08be is a fast power reading in FSK, -value/2 dBm. In LoRa receive it was constant in the captures of `exp02`.
-- Raw I/Q: not found in a register so far (`exp02`: 0x0819, 0x08be, 0x08ca, 0x08f0, 4 bytes each).
+- Raw I/Q: not in a register (`exp02`, `exp07`), but on the pins (see below).
 - The ripple of 0x08be follows the carrier offset, folded by the read rate (`exp03`, see its output). Origin of the beat unknown.
 
+## I/Q on the pins (`exp10` to `exp15`)
+Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
+- BUSY: 16 MHz clock. MISO: I while the clock is high, Q while it is low, one bit each, new value every 16 clocks (1 MSa/s).
+- Checked with a HackRF carrier at 8 offsets from -220 to +220 kHz: right sign, slope 0.998, image 15 to 23 dB down.
+- DIO1 also carries two signals, one per clock half; meaning open.
+- Upper bits switch pins off: bit 4 BUSY, bit 5 DIO1; bits 6 and 7 probably DIO2 and DIO3 (not measured).
+- Other values: 7 = 32 MHz clock on MISO with a fast noise-shaped stream on DIO1; 9 = about 35.5 MHz on MISO; 2, 3, 6, 8, a, b = 32 MHz on BUSY.
+- SPI is write-only meanwhile, because MISO and BUSY are taken. Writing the old value back restores them.
+- The HackRF saw no transmission during the sweep of all 256 values.
+
+## ROM and patch RAM (`exp04` to `exp06`, `host/rom.py`)
+- 0x0610 bit 4 opens a window: 0x4000 to 0x7fff shows the ROM (low 16 of the 22 bits of 8192 instructions; the core also reads its
+  constants there), 0x8000 to 0x9fff the patch RAM (2048 words, four addresses each).
+- Semtech's patch loads and reads back equal; the version string becomes 2D06. Lost at reset.
+- The ROM loads 144 register addresses below 0x1000 that are not in the datasheet or in RadioLib.
+- The dump is Semtech's code: keep it out of the repository.
+
+## Other registers
+- 0x08a0 bits 4 to 7 shift the RSSI scale. 0x08bf and 0x08c0 follow the signal level in steps: gain in use (`exp08`).
+- 0x05a0 to 0x05bf: mode sequencer; flips there end reception.
+
 ## Next
-1. Tone test over the other registers of 0x0000 to 0x0fff.
-2. Own patch in patch RAM: read data memory from inside, try to read the ROM, sample faster than SPI allows.
+1. More bits per sample: DIO1, level dependence. 2. Continuous capture. 3. Own patch code.

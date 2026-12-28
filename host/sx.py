@@ -59,3 +59,8 @@ class SX:
         self.x(0x8A, 1); self.x(0x8B, sf, bw, 1, 0); self.x(0x8C, 0, 8, 0, 255, 1, 0)
     def rx(self): self.cmd("e", 1); self.x(0x82, 0xFF, 0xFF, 0xFF); time.sleep(.01)
     def rssi(self): return -self.x(0x15, read=2)[2] / 2
+    def logic(self, n=8192, reg=0, val=0):
+        """fast capture of DIO1, BUSY, MISO as columns of 0/1, with a register set only meanwhile; and the sample rate"""
+        self.s.reset_input_buffer(); self.s.write(f"D {n} {reg} {val}\n".encode()); r = self.s.readline().split()
+        if r[:1] != [b"BIN"]: raise RuntimeError(r)
+        b = np.frombuffer(self.s.read(int(r[1])), np.uint8); return np.stack([b >> i & 1 for i in range(3)], 1), len(b) / int(r[2]) * int(r[3]) * 1e6
