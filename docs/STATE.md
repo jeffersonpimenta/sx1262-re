@@ -86,9 +86,23 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
   so the frequency is written first in each step. At 160 k steps/s most writes were late and nothing could be decoded.
 - NSS must stay high about 200 ns between two fast writes.
 
+## Live registers explained (`exp36` to `exp38`)
+| Register | Meaning | Evidence |
+|---|---|---|
+| 0x08bd | fast power reading in LoRa receive, -value/2 dBm | same value as 0x08be in FSK for the same tones; 0x08be reads 255 in LoRa |
+| 0x076e, 0x0771 | level after the LoRa channel filter, about 1 per dB | rise 9 to 10 for the last 10 dB steps; fall back to the noise value for tones 100 kHz off |
+| 0x0795 | falls and gets steadier with a stronger signal, function unknown | 206 +/-4 without tone, 194 +/-1 with the strongest |
+| 0x08c9, 0x08ca (0x08c8 low bits) | calibration word of the synthesizer, set at each entry to receive | fixed during receive, repeats per frequency (25 frequencies, 5 shuffled rounds), drifts slowly, ignores the signal |
+| 0x08f3 | unknown; 0 to 5, changes on every read in receive, 0 in standby | does not follow the signal |
+
+- Refuted: 0x08f3 as the divider modulator with mean = frac(f / 32 MHz) + 1. Predicted before the run; measured mean 1.57 to 1.76 at all 16 frequencies,
+  correlation with the fraction -0.24.
+- GetDeviceErrors sometimes returns bits that are not in the datasheet (0x3000, 0x4000, 0xff00). At most one in 40 reads after a mode change, then 0:
+  treated as a bad read, not as an error of the chip. Read it twice.
+
 ## Open problems
 - Never open the probe's serial port while another experiment runs: it hung the HackRF once.
 
 ## Next
-1. 16QAM again with the amplitude one step earlier. 2. Function of the live registers 0x08c9, 0x08ca, 0x08f3 and the LoRa ones (0x074a, 0x076e, 0x0771, 0x0795, 0x0796).
+1. 16QAM again with the amplitude one step earlier. 2. Function of 0x08f3, 0x0795, 0x0796.
 3. Better demodulation of one bit samples; SF10 in software. 4. Faster steps (DMA) for wider modulation.
