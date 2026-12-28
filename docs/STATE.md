@@ -235,6 +235,13 @@ The noise of the converter stream does not depend on the receiver gain. Its orig
   the two fields changed there is no reception. The way down (entered high, received at 433 MHz) is not tested on the air.
 - 0x0811 to 0x0817 change at 905.5, 916.3 and 932.3 MHz; 0x08d6 near 400 MHz: 0x74 below, 0x70 above. Meaning unknown.
 
+## Frequency jump inside a LoRa packet (`exp84`, `exp85`)
+The HackRF plays the recorded packet with a carrier jump of +400 kHz in the payload. The receiver follows by writing 0x088b to 0x088e, timed from the moment 0x0773 becomes 5.
+- Controls: no jump and none written 123 of 123 right; jump on one side only 0 of 123, both ways.
+- Written 20.7 to 22.3 ms into the payload: 212 of 212 packets right. From 23.5 ms on: 1 of 243. The useful window is about 2 ms, two symbols of SF7, wide enough for control
+  from a PC over USB (a write takes about 1.4 ms there).
+- Tested with one packet, one jump of +400 kHz, SF7, 125 kHz. The transmit side was the HackRF; the same with a second SX1262 is not tested.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
