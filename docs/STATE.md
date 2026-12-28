@@ -260,6 +260,17 @@ The HackRF plays the recorded packet with a carrier jump of +400 kHz in the payl
   while -0.6 to -0.4 and +0.3 to +0.6 ms give 195 of 196. Reason unknown.
 - Reception tested with SF7, 125 kHz, one radio on both ends. Two radios with different crystals are not tested.
 
+## LoRa parameters outside the datasheet (`exp91` to `exp93`)
+Packets of the SX1262 at -9 dBm, measured by the HackRF.
+
+| Setting | On the air | Use |
+|---|---|---|
+| SF1 to SF4 | short bursts of nearly pure carrier (2 to 9 kHz wide) | none |
+| SF13, SF14, SF15 | chirps repeating every 0.13, 0.26, 0.51 ms at 500 kHz, the symbol times of SF6, SF7, SF8 | no extra range; refuted as true SF13 (half the slope of SF12 was predicted) |
+| bandwidth code 7, transmit | 500 kHz wide in the symbol time of 250 kHz (SF9: 2.05 ms, 243.8 MHz/s) | not received by SF9 or SF10 with codes 5, 6 or 7 |
+| bandwidth code 7, receive | the same as code 5 (250 kHz): 8 of 8 packets of code 5 received | none |
+| bandwidth codes 11 to 15 | about 40 kHz wide, longer than 150 ms at SF7 (cut by the timeout) | not examined |
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.

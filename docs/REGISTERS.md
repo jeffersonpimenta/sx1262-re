@@ -54,3 +54,4 @@ Both together give polar modulation: QPSK, 8PSK, 16QAM and 64QAM (33, 35, 42).
 - 0x074d as frequency error (45).
 - DIO1 at 0x0587 = 0x44 as a useful second bit (41).
 - BUSY at 0x41 and 0x4f as a demodulator signal: it is the normal BUSY (66).
+- SF13 to SF15 as larger spreading factors (92). Bandwidth code 7 as a usable new bandwidth (93).
