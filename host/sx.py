@@ -70,6 +70,11 @@ class SX:
         self.s.reset_input_buffer(); self.s.write(f"D {n} {reg} {val}\n".encode()); r = self.s.readline().split()
         if r[:1] != [b"BIN"]: raise RuntimeError(r)
         b = np.frombuffer(self.s.read(int(r[1])), np.uint8); return np.stack([b >> i & 1 for i in range(3)], 1), len(b) / int(r[2]) * int(r[3]) * 1e6
+    def adc(self, n=32704, mode=0):
+        """raw bits (+1/-1) of the sigma-delta converter at 32 Mbit/s, real signal at 250 kHz intermediate frequency; n bytes, about 8 ms at most"""
+        self.s.reset_input_buffer(); self.s.write(f"A {0x47} {mode} {n}\n".encode()); q = self.s.readline().split()
+        if q[:1] != [b"BIN"]: raise RuntimeError(q)
+        b = np.frombuffer(self.s.read(int(q[1])), np.uint8); return np.unpackbits(b) * 2. - 1    # the length counted by the driver is always 0, but the buffer is filled
     STEP = {0x09: 16, 0x0A: 32, 0x0B: 64, 0x0C: 128, 0x0D: 256, 0x11: 20, 0x12: 40}   # clocks of 16 MHz per sample, by FSK bandwidth code
     def stream(self, n, step=16, mode=0x44, trim=None):
         """n continuous complex samples of one bit per component at 16 MHz / step, in FSK receive; and the status line"""

@@ -1,5 +1,6 @@
 """Use the SX1262 as a small software radio.
   python iq.py rx FILE.cf32 --freq 916e6 --rate 500e3 --seconds 2 [--gain auto|min|max]    record I/Q (one bit per component, complex float32)
+  python iq.py adc FILE.cf32 --freq 916e6 [--gain max]                                     8 ms from the raw converter bits: linear, 1 MSa/s, +/-240 kHz
   python iq.py tx FILE.cf32 --freq 920e6 [--rate 125e3]                                    send complex float32 samples, at most 0.2 s
 Sending is limited to 915.2-927.8 MHz and +6 dBm here, and to 915.4-927.2 MHz, +6 dBm and 0.2 s in the firmware. The file must stay within +/-60 kHz.
 rx rates: 1e6, 800e3, 500e3, 400e3, 250e3, 125e3, 62.5e3 (the receiver bandwidth is about half of the rate)."""
@@ -13,6 +14,13 @@ def receive(r, f, rate, n, gain="auto"):
     try: z, st = r.stream(int(n), SX.STEP[code])
     finally: r.wr(0x89F, 7)
     return z, st
+def receive_adc(r, f, gain="max", dec=32):
+    """about 8 ms at 32 MSa/s / dec from the sigma-delta bits; linear, unlike receive(); boosted gain. One real branch: the mirror band 500 kHz below f folds in"""
+    r.standby(); r.fsk(bw=0x09); r.freq(f); r.x(8, 0, 0, 0, 0, 0, 0, 0, 0); r.rx(); r.wr(0x8AC, 0x96); r.wr(0x89F, GAIN[gain])
+    try: x = r.adc(mode=1)
+    finally: r.wr(0x89F, 7); r.wr(0x8AC, 0x94)
+    n = np.arange(len(x)); h = np.sinc((np.arange(1025) - 512) * 2 * 240e3 / 32e6) * np.blackman(1025); h /= h.sum(); L = 1 << 19
+    return 2 * np.fft.ifft(np.fft.fft(x * np.exp(-2j * np.pi * 250e3 / 32e6 * n), L) * np.fft.fft(h, L))[1024:len(x)][::dec]
 def polar(w, early=1):
     """complex samples at 125 kHz to frequency offsets (Hz) and power codes; the amplitude goes one step early (exp33)"""
     ph = np.unwrap(np.angle(w)); want = np.diff(ph, append=ph[-1]).cumsum() / 2 / np.pi * STEPS; q = 32e6 / 2**25; o = np.empty(len(w)); got = 0.
@@ -23,13 +31,14 @@ def load(r, f, w):
     if len(w) > .2 * STEPS: raise ValueError("longer than 0.2 s")
     o, c = polar(w); r.tx_setup(f); r.freq(f); r.polar_load(f + o, c)
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument("what", choices=["rx", "tx"]); p.add_argument("file"); p.add_argument("--freq", type=float, required=True)
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument("what", choices=["rx", "adc", "tx"]); p.add_argument("file"); p.add_argument("--freq", type=float, required=True)
     p.add_argument("--rate", type=float); p.add_argument("--seconds", type=float, default=1); p.add_argument("--gain", choices=GAIN, default="auto"); a = p.parse_args()
     with SX() as r:
         r.init(a.freq); r.cmd("f", 16000000)
         if a.what == "rx":
             if (a.rate or 500e3) not in BW: p.error("rate must be one of %s" % ", ".join("%g" % k for k in BW))
             z, st = receive(r, a.freq, a.rate or 500e3, (a.rate or 500e3) * a.seconds, a.gain); z.astype(np.complex64).tofile(a.file); print("%d samples written | %s" % (len(z), st))
+        elif a.what == "adc": z = receive_adc(r, a.freq, a.gain if a.gain != "auto" else "max"); z.astype(np.complex64).tofile(a.file); print("%d samples at 1 MSa/s written" % len(z))
         else:
             w = np.fromfile(a.file, np.complex64); t = a.rate or STEPS; n = int(len(w) * STEPS / t)
             if t != STEPS: x = np.arange(n) * t / STEPS; w = np.interp(x, np.arange(len(w)), w.real) + 1j * np.interp(x, np.arange(len(w)), w.imag)

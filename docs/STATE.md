@@ -168,6 +168,19 @@ Register 0x0587 = 0x47 in receive (FSK, and the same activity in LoRa): MISO is 
 - Read DIO1 in the high half of the clock. BUSY is active 2 % of the time in this mode and adds nothing (24.0 against 24.1 dB). Where the Q branch comes out is unknown.
 - In LoRa receive no value from 0x40 to 0x4f gives I/Q. At 0x41 and 0x4f BUSY was active only with packets; not examined yet.
 
+### 8 ms in one piece, and it is linear (`exp64`, `exp65`)
+- Firmware command `A`: the SPI3 unit of the ESP32-S3 as a slave, clocked by the radio at 32 MHz, writes 261632 bits (8.18 ms) by DMA. One lost bit would turn the phase
+  of the test tone by 3.9 degrees for good; the residue is 1.9 degrees rms (SPI mode 1). `python host/iq.py adc` gives it as complex samples at 1 MSa/s.
+- Two tones 20 dB apart. Written before the run: one bit I/Q makes a false line at 2 f1 - f2 as strong as the weak tone, the converter does not.
+
+| Against the strong tone | weak tone (sent -20 dB) | false line | empty place |
+|---|---|---|---|
+| one bit I/Q | -25.7 dB | -25.6 dB | -47.6 dB |
+| converter | -19.6 dB | -35.3 dB | -36.6 dB |
+
+- Level sweep: 5 dB steps give 3.0 to 5.3 dB from -35 to 0 dB, 31 dB in total for 35 dB sent.
+- The noise is higher than in the one bit stream: use the one bit stream for weak signals, the converter for strong ones side by side.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.

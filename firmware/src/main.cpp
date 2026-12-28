@@ -12,11 +12,12 @@
 #include <hal/wdt_hal.h>
 #include <esp_task_wdt.h>
 #include <soc/spi_struct.h>
+#include <driver/spi_slave.h>
 
 static const int SCK_ = 7, MISO_ = 8, MOSI_ = 9;
 static int CS_ = 41, RST_ = 42, BUSY_ = 40, DIO1_ = 39, RXEN_ = 38;  // board-to-board connector; "m" changes them
 static uint32_t hz = 8000000;
-static uint8_t cap[131072];
+static uint8_t cap[131072] __attribute__((aligned(64)));
 
 static bool ready(uint32_t us = 20000) {
   uint32_t t = micros();
@@ -199,6 +200,23 @@ static void run(char *l) {
     uint32_t cy = logic(cap, nb);
     if (v[1]) { uint8_t b[4] = {0x0D, (uint8_t)(v[1] >> 8), (uint8_t)v[1], o}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5); }  // BUSY may carry something else here
     Serial.printf("BIN %u %u %u\n", nb * 32, cy, getCpuFrequencyMhz()); for (size_t i = 0; i < nb * 32;) i += Serial.write(cap + i, min<size_t>(512, nb * 32 - i));
+  } else if (!strcmp(c, "A")) {                      // converter bits: value for 0x0587, SPI mode 0-3, bytes (at most 32704). SPI3 as slave, clocked by the radio on MISO, data DIO1 -> BIN bytes
+    static int have = -1; uint32_t nb = min<uint32_t>(v[2], 32704) & ~63u;
+    if (have != (int)v[1]) {
+      if (have >= 0) spi_slave_free(SPI3_HOST); have = -1;
+      spi_bus_config_t b = {}; b.mosi_io_num = DIO1_; b.miso_io_num = -1; b.sclk_io_num = MISO_; b.quadwp_io_num = b.quadhd_io_num = -1; b.max_transfer_sz = 32768;
+      spi_slave_interface_config_t k = {}; k.mode = v[1] & 3; k.spics_io_num = 1; k.queue_size = 1;  // GPIO1 is only read, and replaced by a constant below
+      if (spi_slave_initialize(SPI3_HOST, &b, &k, SPI_DMA_CH_AUTO) != ESP_OK) { Serial.println("ERR slave"); return; } have = v[1];
+    }
+    esp_rom_gpio_connect_in_signal(GPIO_MATRIX_CONST_ONE_INPUT, SPI3_CS0_IN_IDX, false);
+    static spi_slave_transaction_t t; t = {}; t.length = nb * 8; t.rx_buffer = cap; memset(cap, 0, nb); uint8_t o = 0;
+    if (!rdreg(0x587, &o, 1) || spi_slave_queue_trans(SPI3_HOST, &t, 0) != ESP_OK) { Serial.println("ERR queue"); return; }
+    wrreg(0x587, v[0]); delayMicroseconds(60);
+    esp_rom_gpio_connect_in_signal(GPIO_MATRIX_CONST_ZERO_INPUT, SPI3_CS0_IN_IDX, false); delayMicroseconds(nb / 4 + 40);
+    esp_rom_gpio_connect_in_signal(GPIO_MATRIX_CONST_ONE_INPUT, SPI3_CS0_IN_IDX, false);
+    uint8_t b[4] = {0x0D, 0x05, 0x87, o}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5);
+    spi_slave_transaction_t *d; if (spi_slave_get_trans_result(SPI3_HOST, &d, pdMS_TO_TICKS(100)) != ESP_OK) { Serial.println("ERR result"); return; }
+    Serial.printf("BIN %u %u\n", nb, (unsigned)d->trans_len); for (size_t i = 0; i < nb;) i += Serial.write(cap + i, min<size_t>(512, nb - i));
   } else if (!strcmp(c, "S")) {                      // stream: samples (multiple of 4), clocks per sample, value for 0x0587, shift of the sampling instant in clocks (0 to step - 1) -> BIN bytes, data, then a status line
     static pcnt_unit_handle_t u = nullptr;
     if (!u) {
