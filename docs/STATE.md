@@ -80,6 +80,8 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 | 25 kBd | 0 of 1468, 3.6 % | 0 of 1468, 3.1 % | 0 of 1468, 3.7 % |
 | 31.25 kBd | 0 of 1968, 4.6 % | 0 of 1968, 3.8 % | 0 of 1968, 4.8 % |
 
+- 64QAM (`exp42`): 1 of 968 wrong at 12.5 kBd, 1 of 1968 at 25 kBd, 5 of 2468 at 31.25 kBd (EVM 3.0, 4.1, 4.9 %). At 62.5 kBd, two steps per symbol:
+  QPSK 0 of 3968, 16QAM 26 of 3968, 64QAM not decodable.
 - Control with an unrelated symbol list: 74 to 96 % wrong, as expected by chance.
 - The amplitude must be sent one step (8 us) earlier than the frequency, as in the table. Without the shift EVM was 5 to 14 %.
 - Receiver trap: the offset between the crystals moved from 3.3 to 3.6 kHz in an hour and left a too narrow search range, which looked like bad modulation.
@@ -118,9 +120,14 @@ FSK receive, gain in use read from 0x08bf/0x08c0 with a strong tone and with non
 - Software LoRa SF10, 125 kHz: 0 errors in 186 symbols at -71, -90 and -99 dBm, 53 % at -103 dBm, 100 % with the transmitter off (`exp27`).
 - Never send unknown SPI commands blindly: one of them could write one-time memory.
 
+## Tool: `host/iq.py`
+- `rx` records I/Q to a complex float32 file at 62.5 k to 1 MSa/s; `tx` sends such a file (at most 0.2 s, 915.2 to 927.8 MHz, +6 dBm).
+- Checked on the air (`exp43`): a tone appears at the right offset at all seven rates; a sent two tone signal has levels 4.0 dB apart (asked 4.4)
+  and the strongest unwanted line within 100 kHz is 23 dB below.
+
 ## Open problems
 - Never open the probe's serial port while another experiment runs: it hung the HackRF once.
 
 ## Next
-1. 64QAM and faster symbols. 2. Function of 0x08f3, 0x0795, 0x0796.
+1. Lower the unwanted lines of `iq.py tx`. 2. Function of 0x08f3, 0x0795, 0x0796.
 3. Better demodulation of one bit samples. 4. Faster steps (DMA) for wider modulation.

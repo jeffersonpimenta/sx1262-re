@@ -3,7 +3,8 @@ after that the phase follows the receiver's own decisions. Control: the same rec
 import sys
 import numpy as np
 import exp33_qam_tx as q
-got = np.load("../captures/exp33.npy", allow_pickle=True)
+q.ALPH["64QAM"] = np.array([x + 1j * y for x in range(-7, 8, 2) for y in range(-7, 8, 2)]) / np.sqrt(42)
+got = np.load(sys.argv[3] if len(sys.argv) > 3 else "../captures/exp33.npy", allow_pickle=True)
 def track(z, sym, A, sps1, mu=.15):
     h = q.rrc(sps1); m = min(len(sym), 200); w = np.zeros(m * sps1, complex); w[::sps1] = sym[:m]; w = np.convolve(w, h); x = z[1000:]; t = np.arange(len(x)) * 1e-6; R = np.conj(np.fft.fft(w, 1 << 16)); best = (0,)
     for f in np.arange(2900, 4300, 10): c = np.abs(np.fft.ifft(np.fft.fft((x * np.exp(-2j * np.pi * f * t))[:len(w) + 2500], 1 << 16) * R)[:2500]); best = max(best, (c.max(), f, int(c.argmax())))

@@ -8,7 +8,7 @@ Undocumented functions of the Semtech SX1262, found on a Seeed Wio-SX1262 with a
 - **Software receivers on that stream:** QPSK, which the chip cannot demodulate, and LoRa symbols.
 - **Frequency modulation through registers.** During a carrier, writes to `0x088b` to `0x088e` change the frequency at once.
 - **Output power register** `0x0883`: the low 5 bits are dB above -9 dBm.
-- **PSK and 16QAM transmission.** Writing frequency and power together, 125 k times per second, gives polar modulation: 16QAM at 31.25 kBd without symbol errors in 1968.
+- **PSK and 16QAM transmission.** Writing frequency and power together, 125 k times per second, gives polar modulation: 16QAM at 31.25 kBd without symbol errors in 1968, 64QAM with 5 in 2468.
 - **Fast power reading**, about 110 k reads per second: `0x08be` in FSK, `0x08bd` in LoRa, both -value/2 dBm.
 - **Manual receive gain.** `0x089f`: 0 to 3 minimum, 4 to 6 maximum, 7 automatic.
 - **ROM window.** Bit 4 of `0x0610` shows the ROM (16 of the 22 bits of each CoolRISC 816 instruction) and the patch RAM. Own code runs from there.
@@ -21,5 +21,7 @@ Results, limits and failed attempts are in [docs/STATE.md](docs/STATE.md). Each 
 - The ROM is Semtech's code. This repository does not contain it; the scripts read it from your own chip.
 
 ## Use
+`python host/iq.py rx FILE.cf32 --freq 916e6 --rate 500e3 --seconds 2` records I/Q; `tx` sends a file, limited in band, power and time.
+
 Build `firmware/` with PlatformIO (it replaces the firmware on the board), then run the experiments from `host/` with Python, NumPy and pyserial.
 `host/hackrf.py` expects libhackrf from radioconda.
