@@ -166,7 +166,7 @@ Register 0x0587 = 0x47 in receive (FSK, and the same activity in LoRa): MISO is 
 - Fix the gain at the maximum (0x089f = 4; 0x08ac = 0x96 for more), or the automatic gain hides signals inside the channel.
 - A strong tone was 27 dB above the noise in a bin of about 1.7 kHz, with an amplitude of 0.02 of a possible 0.5. The level follows dB by dB only while above the noise (top 15 dB tested).
 - Read DIO1 in the high half of the clock. BUSY is active 2 % of the time in this mode and adds nothing (24.0 against 24.1 dB). Where the Q branch comes out is unknown.
-- In LoRa receive no value from 0x40 to 0x4f gives I/Q. At 0x41 and 0x4f BUSY was active only with packets; not examined yet.
+- In LoRa receive no value from 0x40 to 0x4f gives I/Q. BUSY at 0x41 and 0x4f is the normal BUSY (`exp66`).
 
 ### 8 ms in one piece, and it is linear (`exp64`, `exp65`)
 - Firmware command `A`: the SPI3 unit of the ESP32-S3 as a slave, clocked by the radio at 32 MHz, writes 261632 bits (8.18 ms) by DMA. One lost bit would turn the phase
@@ -210,7 +210,9 @@ The noise of the converter stream does not depend on the receiver gain. Its orig
 | -6 dB | 0 % | 0 % | 0 % | 8 % |
 
 - Confirmed with a rule fixed before the run (`exp73`, level -5 dB, random order in pairs): 0x97 received 280 of 410 packets, 0x96 162 of 410, p = 8e-17.
-- With the antenna connected the noise from outside hides the difference here (`exp70`). Behaviour with strong signals and other modes is not tested.
+- In dB (`exp74`, 8 levels, 35 packets each): 0x96 is 2.2 +/- 0.2 dB better than 0x94, 0x97 is 0.4 +/- 0.2 dB better than 0x96. The percentages differ so much
+  because the curve is steep near the limit.
+- With the antenna connected the noise from outside hides the difference here (`exp70`). No loss was found with strong packets or with a strong tone 500 kHz away (`exp75`, about 25 packets each).
 
 ## Noise on this board (`exp71`)
 - Antenna isolated (pin 38 low): -114.5 dBm in 234 kHz, 6 dB above thermal. Antenna connected: about -97 dBm at 860 to 960 MHz. So the noise comes in through the antenna,
