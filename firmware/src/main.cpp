@@ -263,6 +263,14 @@ static void run(char *l) {
     uint8_t b[4] = {0x0D, 0x05, 0x87, o}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5);
     spi_slave_transaction_t *d; if (spi_slave_get_trans_result(SPI3_HOST, &d, pdMS_TO_TICKS(100)) != ESP_OK) { Serial.println("ERR result"); return; }
     Serial.printf("BIN %u %u\n", nb, (unsigned)d->trans_len); for (size_t i = 0; i < nb;) i += Serial.write(cap + i, min<size_t>(512, nb - i));
+  } else if (!strcmp(c, "H")) {                      // hopping LoRa receive: number of channel words in the buffer (big endian, first one is where to wait), us from payload start to the first jump, us between jumps, jumps -> state and times
+    uint32_t n = v[0], t0 = millis(), k = 0; uint8_t q = 0, b[7] = {0x0D, 0x08, 0x8B}; if (!n || n > 64) { Serial.println("ERR"); return; }
+    auto go = [&](uint32_t i) { memcpy(b + 3, cap + 4 * (i % n), 4); uint8_t o[7]; memcpy(o, b, 7); xfer(o, 7); };
+    go(0); while (millis() - t0 < 400) { rdreg(0x773, &q, 1); if (q != 5) break; }
+    while (millis() - t0 < 800) { rdreg(0x773, &q, 1); if (q == 5) break; } uint32_t a = micros(); if (q != 5) { Serial.println("OK none"); return; }
+    for (k = 1; k <= v[3]; k++) { while (micros() - a < v[1] + (k - 1) * v[2]) {} go(k); }
+    uint32_t e = millis(); uint8_t f[4]; do { f[0] = 0x12; f[1] = f[2] = f[3] = 0; xfer(f, 4); } while (!(f[3] & 2) && millis() - e < 80);
+    uint32_t us = micros() - a; go(0); Serial.printf("OK irq=%02x%02x us=%u\n", f[2], f[3], us);
   } else if (!strcmp(c, "W")) {                      // fast scan in FSK receive: first frequency word, word step, steps, settling time in us, reads per step -> BIN bytes us, per step the strongest and the last 0x08be
     uint32_t n = min<uint32_t>(v[2], sizeof cap / 2), t0 = micros();
     for (uint32_t i = 0; i < n; i++) {

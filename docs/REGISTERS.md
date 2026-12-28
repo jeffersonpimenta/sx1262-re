@@ -14,7 +14,7 @@ All settings are lost at reset. Read registers at up to 16 MHz SPI clock, but co
 | 0x08bf, 0x08c0 | gain in use | checked (40, 69) |
 | 0x08be | fast power reading in FSK, -value/2 dBm, about 110 k reads per second | checked (3, 36) |
 | 0x08bd | the same in LoRa | checked (36) |
-| 0x088b to 0x088e | frequency word; also retunes at once during receive, within the range of one setting of 0x08dd | checked (78, 79, 81) |
+| 0x088b to 0x088e | frequency word; also retunes at once during receive, within the range of one setting of 0x08dd, and inside a LoRa packet in both directions | checked (78, 79, 81, 86, 89) |
 | 0x08dd | band divider, two equal 3 bit fields: 0x12 up to 316 MHz, 0x09 up to 632, 0x00 above | checked (82, 83) |
 | 0x08a0 | bits 4 to 7 shift the power scale, bit 7 lowers the gain | seen (8, 39) |
 | 0x089b bit 1, 0x089d, 0x089e, 0x0899 bit 7 | further gain control bits | seen (39, 57) |
