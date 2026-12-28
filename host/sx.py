@@ -33,7 +33,13 @@ class SX:
                 q = t.split(":"); o[int(q[0], 16)] = (int(q[1]), int(q[2], 16), int(q[3], 16))
         return o
     def capture(self, a, width, reads):
-        """(reads, width) bytes and the read rate in Hz"""
+        """(reads, width) bytes and the read rate in Hz; repeated when the serial port lost something (rare)"""
+        for k in range(3):
+            try: return self._capture(a, width, reads)
+            except (RuntimeError, ValueError, IndexError):
+                if k == 2: raise
+                time.sleep(.3); self.s.reset_input_buffer()
+    def _capture(self, a, width, reads):
         self.s.reset_input_buffer(); self.s.write(f"c {a} {width} {reads}\n".encode()); r = self.s.readline().split()
         if r[:1] != [b"BIN"]: raise RuntimeError(r)
         n, us = int(r[1]), int(r[2]); b = self.s.read(n)

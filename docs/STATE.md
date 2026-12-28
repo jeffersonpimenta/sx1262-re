@@ -50,6 +50,18 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 
 - Own code runs from patch RAM: a changed version routine writes our character (`exp21`, see its output).
 
+- In LoRa receive the same pin mode gives a clock but no moving I/Q (`exp22`).
+
+## Tuning range (`exp23` to `exp26`, passive)
+- The synthesizer follows the setting from 48 to 1440 MHz in every 16 MHz step (datasheet: 150 to 960). Test signal: harmonics of the board's own clock,
+  which move by exactly the tuning offset (`exp24`). From 1456 MHz the radio leaves receive.
+- Reception of OUTSIDE signals below 150 MHz is NOT shown: no FM stereo pilot in 101 channels (best 10.0 dB, false pilots up to 10.4 dB, `exp26`).
+
+## Open problems
+- `exp27` (LoRa in software): the first run had 19 to 34 % symbol errors even with a strong signal, because clock drift (3.6 ppm) was not followed.
+  Those numbers are not a result. Corrected version written, not run yet: the HackRF hung on USB (libhackrf error -5) and needs to be replugged.
+- Never open the probe's serial port while another experiment runs.
+
 ## Next
-1. I/Q in LoRa receive (`exp22`). 2. Tuning range of the I/Q receiver. 3. Better demodulation of one bit samples.
-4. Transmit side: needs the user's permission first (so far the SX1262 only receives).
+1. Run `exp27`. 2. Better demodulation of one bit samples.
+3. Transmit side: needs the user's permission first (so far the SX1262 only receives).
