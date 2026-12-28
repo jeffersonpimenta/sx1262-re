@@ -26,7 +26,12 @@ Goal: find and document undocumented functions of the SX1262 (Wio-SX1262 on a XI
 Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 - BUSY: 16 MHz clock. MISO: I while the clock is high, Q while it is low, one bit each, new value every 16 clocks (1 MSa/s).
 - Checked with a HackRF carrier at 8 offsets from -220 to +220 kHz: right sign, slope 0.998, image 15 to 23 dB down.
-- DIO1 also carries two signals, one per clock half; meaning open.
+- USE 0x44, NOT 0x04: with bit 6 clear, DIO2 also carries test data, and DIO2 drives the antenna switch. Bit 6 set gives 12 dB (`exp17`).
+- MISO is the sign bit of I and Q (channel filter output): quality is the same from -80 to -51 dBm, as for an ideal limiter.
+  DIO1 is a lower bit of the same word (`exp18`). The bits between are probably on DIO2 and DIO3 (antenna switch, TCXO supply): not usable here.
+- Sample rate follows the bandwidth: 467 kHz 1 MSa/s, 234 500 k, 117 250 k, 58 125 k, 29 62.5 k, 312 800 k, 156 400 k (`exp16`).
+- Continuous stream over USB, `SX.stream`: 10 million samples at 1 MSa/s in 10 s without loss (`exp19`). The 16 MHz clock is counted by PCNT.
+- QPSK received from it (`exp20`): 62.5 kBd 0.9 % bit errors at -69 dBm, 250 kBd 1.8 %; 49 % with the transmitter off.
 - Upper bits switch pins off: bit 4 BUSY, bit 5 DIO1; bits 6 and 7 probably DIO2 and DIO3 (not measured).
 - Other values: 7 = 32 MHz clock on MISO with a fast noise-shaped stream on DIO1; 9 = about 35.5 MHz on MISO; 2, 3, 6, 8, a, b = 32 MHz on BUSY.
 - SPI is write-only meanwhile, because MISO and BUSY are taken. Writing the old value back restores them.
@@ -43,5 +48,8 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 - 0x08a0 bits 4 to 7 shift the RSSI scale. 0x08bf and 0x08c0 follow the signal level in steps: gain in use (`exp08`).
 - 0x05a0 to 0x05bf: mode sequencer; flips there end reception.
 
+- Own code runs from patch RAM: a changed version routine writes our character (`exp21`, see its output).
+
 ## Next
-1. More bits per sample: DIO1, level dependence. 2. Continuous capture. 3. Own patch code.
+1. I/Q in LoRa receive (`exp22`). 2. Tuning range of the I/Q receiver. 3. Better demodulation of one bit samples.
+4. Transmit side: needs the user's permission first (so far the SX1262 only receives).

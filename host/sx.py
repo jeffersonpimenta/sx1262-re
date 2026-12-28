@@ -64,3 +64,16 @@ class SX:
         self.s.reset_input_buffer(); self.s.write(f"D {n} {reg} {val}\n".encode()); r = self.s.readline().split()
         if r[:1] != [b"BIN"]: raise RuntimeError(r)
         b = np.frombuffer(self.s.read(int(r[1])), np.uint8); return np.stack([b >> i & 1 for i in range(3)], 1), len(b) / int(r[2]) * int(r[3]) * 1e6
+    STEP = {0x09: 16, 0x0A: 32, 0x0B: 64, 0x0C: 128, 0x0D: 256, 0x11: 20, 0x12: 40}   # clocks of 16 MHz per sample, by FSK bandwidth code
+    def stream(self, n, step=16, mode=0x44, trim=None):
+        """n continuous complex samples of one bit per component at 16 MHz / step, in FSK receive; and the status line"""
+        trim = -(step // 4) if trim is None else trim   # measured: away from the changes of the pins
+        n &= ~3; self.s.reset_input_buffer(); self.s.write(f"S {n} {step} {mode} {trim % step}\n".encode()); r = self.s.readline().split()
+        if r[:1] != [b"BIN"]: raise RuntimeError(r)
+        b = bytearray(); need = int(r[1])
+        while len(b) < need:
+            q = self.s.read(min(65536, need - len(b)))
+            if not q: raise RuntimeError("stream stalled at %d of %d" % (len(b), need))
+            b += q
+        st = self.s.readline().decode().strip(); x = np.frombuffer(bytes(b), np.uint8); x = (x[:, None] >> np.arange(0, 8, 2) & 3).reshape(-1)
+        return ((x & 1) * 2.0 - 1) + 1j * ((x >> 1) * 2.0 - 1), st

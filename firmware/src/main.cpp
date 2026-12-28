@@ -7,6 +7,10 @@
 #include <soc/gpio_sig_map.h>
 #include <soc/gpio_reg.h>
 #include <driver/dedic_gpio.h>
+#include <driver/pulse_cnt.h>
+#include <soc/pcnt_struct.h>
+#include <hal/wdt_hal.h>
+#include <esp_task_wdt.h>
 
 static const int SCK_ = 7, MISO_ = 8, MOSI_ = 9;
 static int CS_ = 41, RST_ = 42, BUSY_ = 40, DIO1_ = 39, RXEN_ = 38;  // board-to-board connector; "m" changes them
@@ -52,6 +56,38 @@ static uint32_t IRAM_ATTR logic(uint8_t *p, uint32_t blocks) {
     "addi %0, %0, 32\n 1:\n" : "+r"(p), "=&r"(v) : "r"(blocks) : "memory");
   asm volatile("rsr.ccount %0" : "=r"(t1)); portENABLE_INTERRUPTS(); return t1 - t0;
 }
+// Continuous one bit I/Q. The radio's 16 MHz clock (BUSY) is counted by PCNT, so the sample index cannot slip.
+static const int WRAP = 32000;
+static volatile uint32_t head_, tail_, over_; static volatile bool go_; static uint32_t step_, hist_[256], want_; static int phase_, trim_;
+static inline uint32_t IRAM_ATTR pins() { uint32_t v; asm volatile("ee.get_gpio_in %0" : "=r"(v)); return v; }
+static inline uint32_t IRAM_ATTR level(uint32_t want) {  // MISO while BUSY is stable at the wanted level (0 or 2)
+  uint32_t a, b; do { a = pins(); b = pins(); } while ((a & 2) != want || (b & 2) != want); return a >> 2 & 1;
+}
+static bool bundle() {  // dedicated inputs belong to the core that creates them, so one bundle per core
+  static dedic_gpio_bundle_handle_t buns[2] = {nullptr, nullptr}; dedic_gpio_bundle_handle_t &bun = buns[xPortGetCoreID()]; if (bun) return true;
+  int io[3] = {DIO1_, BUSY_, MISO_}; dedic_gpio_bundle_config_t k = {}; k.gpio_array = io; k.array_size = 3; k.flags.in_en = 1; return dedic_gpio_new_bundle(&k, &bun) == ESP_OK;
+}
+static void IRAM_ATTR sampler(void *) {
+  if (!bundle()) { go_ = false; vTaskDelete(nullptr); }
+  wdt_hal_context_t w = {}; w.inst = WDT_MWDT1; w.mwdt_dev = &TIMERG1; wdt_hal_write_protect_disable(&w); wdt_hal_disable(&w); wdt_hal_write_protect_enable(&w);
+  portDISABLE_INTERRUPTS();
+  uint32_t last = level(2); int lc = 0; memset(hist_, 0, sizeof hist_);
+  for (uint32_t t = 0, n = 0; t < 400000 && n < 2000; t++) {  // where in the frame do changes happen?
+    uint32_t x = level(2); int c = PCNT.cnt_unit[0].val & 0xFFFF, g = c - lc; if (g < 0) g += WRAP; if (x != last && g < 6) { hist_[c % step_]++; n++; } last = x; lc = c;
+  }
+  int best = 0; for (uint32_t i = 0; i < step_; i++) if (hist_[i] > hist_[best]) best = i;
+  phase_ = best; int target = (best + step_ / 2 + step_ + trim_) % step_; int c = PCNT.cnt_unit[0].val & 0xFFFF; target += (c / step_ + 2) * step_; target %= WRAP;
+  uint32_t h = 0, acc = 0;
+  for (uint32_t n = 0; n < want_ && go_; n++) {
+    uint32_t guard = 0; int d;
+    while ((d = ((PCNT.cnt_unit[0].val & 0xFFFF) - target + WRAP) % WRAP) >= WRAP / 2) if (++guard > 1000000) { go_ = false; break; }
+    if (d >= (int)step_ / 2 - 2) over_ |= 0x80000000;       // late: the sample may be wrong
+    acc |= (level(2) | level(0) << 1) << (n & 3) * 2; target += step_; if (target >= WRAP) target -= WRAP;
+    if ((n & 3) == 3) { if (h - tail_ >= sizeof cap) over_++; else cap[h % sizeof cap] = acc; h++; head_ = h; acc = 0; }
+  }
+  go_ = false; portENABLE_INTERRUPTS(); vTaskDelete(nullptr);
+}
+static void raw4(uint16_t a, uint8_t v) { uint8_t b[4] = {0x0D, (uint8_t)(a >> 8), (uint8_t)a, v}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5); }
 static void run(char *l) {
   char *sv, *c = strtok_r(l, " ", &sv); if (!c) return;
   uint32_t v[4] = {0}; char *h = nullptr; int n = 0;
@@ -118,14 +154,34 @@ static void run(char *l) {
     while (micros() - t < v[0]) for (int j = 0; j < 64; j++, k++) { uint32_t q = REG_READ(GPIO_IN1_REG); for (int i = 0; i < 2; i++) { if ((q ^ p) & m[i]) e[i]++; if (q & m[i]) hi[i]++; } p = q; }
     Serial.printf("OK %u %u %u %u %u\n", k, e[0], hi[0], e[1], hi[1]);
   } else if (!strcmp(c, "D")) {                      // logic capture: samples, register to set for its duration, value (register 0: none) -> BIN bytes cycles MHz
-    static dedic_gpio_bundle_handle_t bun = nullptr; esp_err_t e = ESP_OK;
-    if (!bun) { int io[3] = {DIO1_, BUSY_, MISO_}; dedic_gpio_bundle_config_t k = {}; k.gpio_array = io; k.array_size = 3; k.flags.in_en = 1; e = dedic_gpio_new_bundle(&k, &bun); }
-    if (e != ESP_OK) { Serial.printf("ERR bundle %d\n", e); return; }
+    if (!bundle()) { Serial.println("ERR bundle"); return; }
     uint32_t nb = min<uint32_t>(v[0], sizeof cap) / 32; uint8_t o = 0;
     if (v[1]) { if (!rdreg(v[1], &o, 1)) { Serial.println("ERR busy"); return; } wrreg(v[1], v[2]); delayMicroseconds(50); }
     uint32_t cy = logic(cap, nb);
     if (v[1]) { uint8_t b[4] = {0x0D, (uint8_t)(v[1] >> 8), (uint8_t)v[1], o}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5); }  // BUSY may carry something else here
     Serial.printf("BIN %u %u %u\n", nb * 32, cy, getCpuFrequencyMhz()); for (size_t i = 0; i < nb * 32;) i += Serial.write(cap + i, min<size_t>(512, nb * 32 - i));
+  } else if (!strcmp(c, "S")) {                      // stream: samples (multiple of 4), clocks per sample, value for 0x0587, shift of the sampling instant in clocks (0 to step - 1) -> BIN bytes, data, then a status line
+    static pcnt_unit_handle_t u = nullptr;
+    if (!u) {
+      pcnt_unit_config_t uc = {}; uc.high_limit = WRAP; uc.low_limit = -1; pcnt_new_unit(&uc, &u);
+      pcnt_chan_config_t cc = {}; cc.edge_gpio_num = BUSY_; cc.level_gpio_num = -1; pcnt_channel_handle_t ch; pcnt_new_channel(u, &cc, &ch);
+      pcnt_channel_set_edge_action(ch, PCNT_CHANNEL_EDGE_ACTION_INCREASE, PCNT_CHANNEL_EDGE_ACTION_HOLD); pcnt_unit_enable(u);
+    }
+    if (!bundle()) { Serial.println("ERR bundle"); return; }
+    uint8_t o; if (!rdreg(0x587, &o, 1)) { Serial.println("ERR busy"); return; }
+    want_ = v[0] & ~3u; step_ = v[1]; trim_ = (int)v[3]; if (!step_ || step_ > 256 || WRAP % step_) { Serial.println("ERR step"); return; }
+    raw4(0x587, v[2]); pcnt_unit_clear_count(u); pcnt_unit_start(u); head_ = tail_ = over_ = 0; go_ = true;
+    Serial.printf("BIN %u\n", want_ / 4); Serial.flush();
+    xTaskCreatePinnedToCore(sampler, "iq", 4096, nullptr, 20, nullptr, 1 - xPortGetCoreID());
+    uint32_t t = 0, idle = millis();
+    while (t < want_ / 4) {
+      uint32_t k = head_ - t; if (!k) { if (!go_ && head_ == t) break; if (millis() - idle > 2000) { go_ = false; break; } continue; }
+      idle = millis(); k = min<uint32_t>(k, min<uint32_t>(512, sizeof cap - t % sizeof cap)); size_t q = Serial.write(cap + t % sizeof cap, k); t += q; tail_ = t;
+    }
+    go_ = false; delay(2); raw4(0x587, o); pcnt_unit_stop(u);
+    for (uint32_t z = t; z < want_ / 4; z++) Serial.write((uint8_t)0);
+    uint32_t tot = 0; for (uint32_t i = 0; i < step_; i++) tot += hist_[i];
+    Serial.printf("OK sent=%u lost=%u late=%u phase=%d share=%u/%u\n", t, over_ & 0x7FFFFFFF, over_ >> 31, phase_, hist_[phase_], tot);
   } else if (!strcmp(c, "e")) { digitalWrite(RXEN_, v[0]); Serial.println("OK"); }
   else if (!strcmp(c, "x") && h) {                   // raw transaction: hex bytes, returns MISO
     static uint8_t b[260]; size_t k = strlen(h) / 2; if (k > 260) { Serial.println("ERR long"); return; }
@@ -155,6 +211,7 @@ static void run(char *l) {
   } else Serial.println("ERR ?");
 }
 void setup() {
+  esp_task_wdt_deinit();  // the sampler keeps core 0 busy
   Serial.setRxBufferSize(2048); Serial.begin(115200);
   pinMode(CS_, OUTPUT); digitalWrite(CS_, HIGH); pinMode(RST_, OUTPUT); digitalWrite(RST_, HIGH);
   pinMode(BUSY_, INPUT); pinMode(DIO1_, INPUT); pinMode(RXEN_, OUTPUT); digitalWrite(RXEN_, LOW);
