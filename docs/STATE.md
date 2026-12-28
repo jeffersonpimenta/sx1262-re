@@ -120,6 +120,16 @@ FSK receive, gain in use read from 0x08bf/0x08c0 with a strong tone and with non
 - Software LoRa SF10, 125 kHz: 0 errors in 186 symbols at -71, -90 and -99 dBm, 53 % at -103 dBm, 100 % with the transmitter off (`exp27`).
 - Never send unknown SPI commands blindly: one of them could write one-time memory.
 
+## LoRa receiver state (`exp44` to `exp46`)
+| Register | Meaning | Evidence |
+|---|---|---|
+| 0x074d:0x074e | counter of detected preambles, 16 bits | +116 in 1.5 s with endless up-chirps; +0 with nothing, a tone or down-chirps; ResetStats, standby and writing do not clear it |
+| 0x0773 | receiver state: 1 searching, 2 preamble found | 2 for 82 % of the reads with a preamble, always 1 without |
+| 0x0709 | 0 while up-chirps are received, 1 otherwise | `exp44` |
+| 0x0707 | bit 7 drops with every new detection | 164 changes per second against 137 of 0x0773 |
+
+- Refuted: 0x074d:0x074e as frequency error. A first run in rising order of offset looked linear, only because time passed; shuffled, the correlation is 0.004.
+
 ## Tool: `host/iq.py`
 - `rx` records I/Q to a complex float32 file at 62.5 k to 1 MSa/s; `tx` sends such a file (at most 0.2 s, 915.2 to 927.8 MHz, +6 dBm).
 - Checked on the air (`exp43`): a tone appears at the right offset at all seven rates; a sent two tone signal has levels 4.0 dB apart (asked 4.4)
