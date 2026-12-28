@@ -1,0 +1,61 @@
+"""Host side of the SX1262 probe (firmware/). Needs PROBE_PORT when several Espressif boards are connected."""
+import os, struct, time
+import numpy as np, serial
+from serial.tools import list_ports
+
+class SX:
+    def __init__(self, port=None):
+        port = port or os.environ.get("PROBE_PORT") or next(p.device for p in list_ports.comports() if p.vid == 0x303A)
+        self.s = serial.Serial(port, 115200, timeout=5, write_timeout=3); time.sleep(.2)
+        self.s.write(b"\n"); self.s.reset_input_buffer()
+        if "sx1262-probe" not in self.cmd("p"): raise RuntimeError("not the probe firmware")
+    def __enter__(self): return self
+    def __exit__(self, *_):
+        try: self.standby()
+        finally: self.s.close()
+    def cmd(self, *a):
+        self.s.reset_input_buffer(); self.s.write((" ".join(map(str, a)) + "\n").encode())
+        r = self.s.readline().decode("latin1").strip()
+        if not r.startswith("OK"): raise RuntimeError((a, r))
+        return r[3:]
+    def x(self, *b, read=0):
+        """raw transaction; returns every MISO byte"""
+        return bytes.fromhex(self.cmd("x", bytes(b).hex() + "00" * read))
+    def rd(self, a, n=1): return b"".join(bytes.fromhex(self.cmd("d", a + i, min(256, n - i))) for i in range(0, n, 256))
+    def wr(self, a, *v): self.x(0x0D, a >> 8, a & 255, *v)
+    def status(self): return self.x(0xC0, read=1)[1]
+    def errors(self): return int.from_bytes(self.x(0x17, read=3)[2:4], "big")
+    def activity(self, a, n, reads=200):
+        """{address: (changes, and, or)} for the bytes that changed"""
+        o = {}
+        for i in range(0, n, 64):
+            for t in self.cmd("s", a + i, min(64, n - i), reads).split():
+                q = t.split(":"); o[int(q[0], 16)] = (int(q[1]), int(q[2], 16), int(q[3], 16))
+        return o
+    def capture(self, a, width, reads):
+        """(reads, width) bytes and the read rate in Hz"""
+        self.s.reset_input_buffer(); self.s.write(f"c {a} {width} {reads}\n".encode()); r = self.s.readline().split()
+        if r[:1] != [b"BIN"]: raise RuntimeError(r)
+        n, us = int(r[1]), int(r[2]); b = self.s.read(n)
+        if len(b) != n: raise RuntimeError("short capture")
+        return np.frombuffer(b, np.uint8).reshape(-1, width), n / width / us * 1e6
+    # --- documented commands only below this line
+    def standby(self): self.x(0x80, 0)
+    def init(self, f=915e6):
+        """reset, TCXO at 1.8 V on DIO3 (this board), DIO2 as RF switch, calibration"""
+        self.cmd("R"); self.standby()
+        self.x(0x97, 0x02, 0, 0x01, 0x40)     # SetDio3AsTcxoCtrl 1.8 V, 5 ms
+        self.x(0x07, 0, 0)                    # ClearDeviceErrors
+        self.x(0x89, 0x7F); time.sleep(.02)   # Calibrate all
+        self.x(0x9D, 1)                       # SetDio2AsRfSwitchCtrl
+        self.x(0x98, 0xE1, 0xE9)              # CalibrateImage 902-928 MHz
+        self.freq(f)
+    def freq(self, f): self.x(0x86, *struct.pack(">I", round(f * 2**25 / 32e6)))
+    def fsk(self, br=50000, fdev=25000, bw=0x09):
+        self.x(0x8A, 0); v = round(32 * 32e6 / br); d = round(fdev * 2**25 / 32e6)
+        self.x(0x8B, *v.to_bytes(3, "big"), 0, bw, *d.to_bytes(3, "big"))
+        self.x(0x8C, 0, 32, 0x05, 32, 0, 0, 255, 1, 0)   # 32 bit preamble and sync word, 255 bytes, no CRC, no whitening
+    def lora(self, sf=7, bw=4):
+        self.x(0x8A, 1); self.x(0x8B, sf, bw, 1, 0); self.x(0x8C, 0, 8, 0, 255, 1, 0)
+    def rx(self): self.cmd("e", 1); self.x(0x82, 0xFF, 0xFF, 0xFF); time.sleep(.01)
+    def rssi(self): return -self.x(0x15, read=2)[2] / 2

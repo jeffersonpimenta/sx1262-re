@@ -1,0 +1,5 @@
+captures/
+.pio/
+__pycache__/
+*.bin
+dump/
