@@ -83,3 +83,22 @@ class SX:
             b += q
         st = self.s.readline().decode().strip(); x = np.frombuffer(bytes(b), np.uint8); x = (x[:, None] >> np.arange(0, 8, 2) & 3).reshape(-1)
         return ((x & 1) * 2.0 - 1) + 1j * ((x >> 1) * 2.0 - 1), st
+    def tx_setup(self, f, power=-9):
+        """lowest PA setting of the SX1262 (documented commands); 915 to 928 MHz only"""
+        if not 915.2e6 <= f <= 927.8e6 or power != -9: raise ValueError("outside the agreed band or power")
+        self.standby(); self.cmd("e", 0); self.x(0x8A, 0); self.freq(f); self.x(0x95, 2, 2, 0, 1); self.x(0x8E, power & 0xFF, 4)
+    def upload(self, data):
+        b = bytes(data)
+        if len(b) > 130048: raise ValueError("too long")
+        for i in range(0, len(b), 1024):
+            k = b[i:i + 1024]; self.cmd("U", len(k), i); self.s.write(k); r = self.s.readline().decode("latin1").strip()
+            if r != "OK %d" % len(k): raise RuntimeError(r)
+    def fire(self, reg=0, width=4, steps=200, rate=1e4):
+        """carrier with one register write per step from the uploaded data (reg 0: none); at most 0.2 s, enforced by the firmware.
+        Only the frequency registers: others can raise the power (0x0883: the low 5 bits are dB above -9 dBm, so 0x7f is the maximum)"""
+        if reg and not (0x88B <= reg and reg + width <= 0x88F): raise ValueError("only 0x088b to 0x088e during a carrier")
+        return self.cmd("T", reg, width if reg else 0, steps, round(240e6 / rate))
+    def burst(self, reg=0, data=None, width=4, steps=None, rate=1e5):
+        if data is not None: self.upload(data); steps = len(bytes(data)) // width
+        return self.fire(reg, width, steps, rate)
+def frf(f): return np.round(np.asarray(f, float) * 2**25 / 32e6).astype(">u4").tobytes()

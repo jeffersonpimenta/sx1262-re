@@ -88,6 +88,21 @@ static void IRAM_ATTR sampler(void *) {
   go_ = false; portENABLE_INTERRUPTS(); vTaskDelete(nullptr);
 }
 static void raw4(uint16_t a, uint8_t v) { uint8_t b[4] = {0x0D, (uint8_t)(a >> 8), (uint8_t)a, v}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5); }
+// Transmit burst: carrier on, then one register write per step, then standby. Bounded here, so a lost host cannot leave the carrier on.
+static const uint32_t TX_MAX_US = 200000;
+static void burst(uint16_t reg, uint32_t w, uint32_t n, uint32_t cyc) {
+  uint8_t on[1] = {0xD1}, off[2] = {0x80, 0}, b[8]; uint32_t mhz = getCpuFrequencyMhz(), late = 0, i = 0; bool ok = xfer(on, 1) && ready();
+  delayMicroseconds(300); uint32_t t0 = micros(), c = ESP.getCycleCount();
+  for (; ok && i < n && micros() - t0 < TX_MAX_US; i++) {
+    b[0] = 0x0D; b[1] = reg >> 8; b[2] = reg; memcpy(b + 3, cap + i * w, w);
+    int32_t d = ESP.getCycleCount() - c; if (d > (int32_t)cyc) late++; while ((int32_t)(ESP.getCycleCount() - c) < 0) {}
+    if (reg) { digitalWrite(CS_, LOW); SPI.transferBytes(b, b, w + 3); digitalWrite(CS_, HIGH); }
+    c += cyc;
+  }
+  uint32_t us = micros() - t0; if (!xfer(off, 2)) { digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); }  // no answer: reset ends the transmission
+  uint8_t st = stat(); if ((st >> 4 & 7) == 6) { digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); }
+  Serial.printf("OK steps=%u us=%u late=%u status=%02x cpu=%u\n", i, us, late, st, mhz);
+}
 static void run(char *l) {
   char *sv, *c = strtok_r(l, " ", &sv); if (!c) return;
   uint32_t v[4] = {0}; char *h = nullptr; int n = 0;
@@ -182,6 +197,12 @@ static void run(char *l) {
     for (uint32_t z = t; z < want_ / 4; z++) Serial.write((uint8_t)0);
     uint32_t tot = 0; for (uint32_t i = 0; i < step_; i++) tot += hist_[i];
     Serial.printf("OK sent=%u lost=%u late=%u phase=%d share=%u/%u\n", t, over_ & 0x7FFFFFFF, over_ >> 31, phase_, hist_[phase_], tot);
+  } else if (!strcmp(c, "U")) {                      // upload bytes to the buffer: count (at most 1024 at once), offset, then the bytes
+    uint32_t k = min<uint32_t>(v[0], 1024), at = min<uint32_t>(v[1], sizeof cap - 1024), g = 0, t = millis(); Serial.println("OK go");
+    while (g < k && millis() - t < 3000) { int q = Serial.available(); if (q > 0) { g += Serial.readBytes(cap + at + g, min<uint32_t>(q, k - g)); t = millis(); } }
+    Serial.printf(g == k ? "OK %u\n" : "ERR short %u\n", g);
+  } else if (!strcmp(c, "T")) {                      // burst: register (0: plain carrier), width, steps, CPU cycles per step
+    if (!v[3] || v[1] > 4) { Serial.println("ERR"); return; } burst(v[0], v[1], min<uint32_t>(v[2], v[1] ? sizeof cap / v[1] : 200000), v[3]);
   } else if (!strcmp(c, "e")) { digitalWrite(RXEN_, v[0]); Serial.println("OK"); }
   else if (!strcmp(c, "x") && h) {                   // raw transaction: hex bytes, returns MISO
     static uint8_t b[260]; size_t k = strlen(h) / 2; if (k > 260) { Serial.println("ERR long"); return; }

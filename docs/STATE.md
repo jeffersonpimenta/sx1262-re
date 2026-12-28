@@ -57,11 +57,20 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
   which move by exactly the tuning offset (`exp24`). From 1456 MHz the radio leaves receive.
 - Reception of OUTSIDE signals below 150 MHz is NOT shown: no FM stereo pilot in 101 channels (best 10.0 dB, false pilots up to 10.4 dB, `exp26`).
 
+## LoRa in software (`exp27`)
+- SF7, 125 kHz, from the one bit stream: 0 errors in 1500 symbols down to -89 dBm, 1 at -93 dBm, about 8 % near -100 dBm; 99 % with the transmitter off.
+
+## Transmit (`exp28` to `exp31`; allowed: 915 to 928 MHz, lowest power, short bursts)
+- During a carrier (command 0xD1), writes to 0x088b to 0x088e change the frequency at once: +/-300 kHz steps within 0.2 kHz (`exp28`).
+- 100 k writes/s: 50 kHz sine FM with -48 dB distortion and noise. Software LoRa chirps at 125 k/s: 20 of 20 symbols right (`exp29`).
+  Limit about 130 k/s, from the Arduino SPI driver. Three bytes (0x088c to 0x088e) also work.
+- 0x0883 is the output power, live: the low 5 bits are dB above -9 dBm (measured 8: +8.3, 16: +15.4, 31: +24.8 dB). One dB steps.
+  INCIDENT 2026-12-28: `exp31` went above the agreed lowest power for ten slices of 4 ms because this was misread. `SX.fire` now refuses the register.
+- Firmware command `T` ends every burst after 0.2 s at most, whatever the host does.
+
 ## Open problems
-- `exp27` (LoRa in software): the first run had 19 to 34 % symbol errors even with a strong signal, because clock drift (3.6 ppm) was not followed.
-  Those numbers are not a result. Corrected version written, not run yet: the HackRF hung on USB (libhackrf error -5) and needs to be replugged.
-- Never open the probe's serial port while another experiment runs.
+- Never open the probe's serial port while another experiment runs: it hung the HackRF once.
 
 ## Next
-1. Run `exp27`. 2. Better demodulation of one bit samples.
-3. Transmit side: needs the user's permission first (so far the SX1262 only receives).
+1. Polar modulation with 0x0883 needs more than the lowest power: ASK THE USER for a limit first.
+2. Faster SPI writes (own driver) for wider modulation. 3. Better demodulation of one bit samples.
