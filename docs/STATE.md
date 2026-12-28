@@ -300,6 +300,14 @@ Packets of the SX1262 at -9 dBm, measured by the HackRF.
 
 Both registers keep their meaning at SF7 to SF10. SF5 received few packets with a preamble of 8 symbols; reason not examined.
 
+## Frequency error scale and packet level (`exp97`, `exp98`)
+- 0x076b (low 4 bits), 0x076c, 0x076d is the known LoRa frequency error, 20 bits signed. One count is bandwidth / 2^20 Hz. Measured against offsets set by the HackRF, about 34 packets
+  each: 0.119299, 0.238463 and 0.476690 Hz at 125, 250 and 500 kHz, within 0.08 % of that rule. The factor in RadioLib (1.55 * bandwidth in kHz / 1600) is 1.6 % larger, 160 Hz at 10 kHz.
+  A negative count means the transmitter is higher than the receiver.
+- 0x076f is the level of the last packet, the same number as RssiPkt: RssiPkt = value - 173 dBm at 125 and 250 kHz, value - 170 at 500 kHz, no deviation in 102 packets.
+- 0x0772 follows it within 0.4 to 0.9 dB rms. 0x0770 follows the level in half steps or less; meaning unknown.
+- 0x076e and 0x0771 depend on the level and on the sign of the offset (`exp97`: up to 28 counts lower with the transmitter above the receiver). Reason unknown.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
