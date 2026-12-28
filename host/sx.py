@@ -101,4 +101,12 @@ class SX:
     def burst(self, reg=0, data=None, width=4, steps=None, rate=1e5):
         if data is not None: self.upload(data); steps = len(bytes(data)) // width
         return self.fire(reg, width, steps, rate)
-def frf(f): return np.round(np.asarray(f, float) * 2**25 / 32e6).astype(">u4").tobytes()
+    MAX_CODE = 15    # +6 dBm, also enforced by the firmware
+    def polar_load(self, f, code):
+        """f in Hz (within one value of 0x088b), code in dB above -9 dBm"""
+        f = np.asarray(f, float); w = np.round(f * 2**25 / 32e6).astype(np.uint32); code = np.broadcast_to(np.asarray(code), f.shape)
+        if f.min() < 915.2e6 or f.max() > 927.8e6 or code.min() < 0 or code.max() > self.MAX_CODE: raise ValueError("outside the agreed band or power")
+        if len(np.unique(w >> 24)) > 1: raise ValueError("crosses a value of 0x088b")
+        b = np.stack([code, w >> 16 & 255, w >> 8 & 255, w & 255], 1).astype(np.uint8); self.upload(b.tobytes()); self._n = len(f)
+    def polar_fire(self, rate): return self.cmd("P", self._n, round(240e6 / rate))
+def frf(f): return np.round(np.atleast_1d(np.asarray(f, float)) * 2**25 / 32e6).astype(">u4").tobytes()

@@ -60,7 +60,7 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 ## LoRa in software (`exp27`)
 - SF7, 125 kHz, from the one bit stream: 0 errors in 1500 symbols down to -89 dBm, 1 at -93 dBm, about 8 % near -100 dBm; 99 % with the transmitter off.
 
-## Transmit (`exp28` to `exp31`; allowed: 915 to 928 MHz, lowest power, short bursts)
+## Transmit (`exp28` to `exp35`; allowed: 915 to 928 MHz, -9 to +6 dBm, bursts up to 0.2 s)
 - During a carrier (command 0xD1), writes to 0x088b to 0x088e change the frequency at once: +/-300 kHz steps within 0.2 kHz (`exp28`).
 - 100 k writes/s: 50 kHz sine FM with -48 dB distortion and noise. Software LoRa chirps at 125 k/s: 20 of 20 symbols right (`exp29`).
   Limit about 130 k/s, from the Arduino SPI driver. Three bytes (0x088c to 0x088e) also work.
@@ -68,9 +68,27 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
   INCIDENT 2026-12-28: `exp31` went above the agreed lowest power for ten slices of 4 ms because this was misread. `SX.fire` now refuses the register.
 - Firmware command `T` ends every burst after 0.2 s at most, whatever the host does.
 
+### Polar modulation: PSK and 16QAM from the SX1262 (`exp32` to `exp35`)
+- Firmware command `P`: per step the frequency (0x088c to 0x088e), then the power (0x0883), 125 k steps/s. The firmware itself limits power to +6 dBm,
+  frequency to 915.4 to 927.2 MHz and time to 0.2 s. Limit test: power code 31 gives the same level as 15.
+- Power range used 14.2 dB; a step settles within about 4 us; phase change between strong and weak below 1 degree.
+- Received by the HackRF, no equaliser, phase following the receiver's own decisions after 32 known symbols (`exp35`):
+
+| Rate | QPSK | 8PSK | 16QAM |
+|---|---|---|---|
+| 12.5 kBd | 0 of 768 wrong, EVM 5.6 % | 0 of 768, 5.3 % | 0 of 768, 5.1 % |
+| 25 kBd | 0 of 1468, 10.9 % | 0 of 1468, 10.1 % | 0 of 1468, 10.5 % |
+| 31.25 kBd | 0 of 1968, 13.7 % | 0 of 1968, 12.7 % | 1 of 1968, 13.4 % |
+
+- Control with an unrelated symbol list: 74 to 96 % wrong, as expected by chance.
+- Best with the amplitude sent one step (8 us) earlier: EVM 2.8 % at 12.5 kBd in one short burst. Long bursts above used no shift.
+- The phase walks slowly in long bursts. Without tracking, 16QAM had 26 of 800 wrong (`exp33`). Late register writes add a phase error that stays,
+  so the frequency is written first in each step. At 160 k steps/s most writes were late and nothing could be decoded.
+- NSS must stay high about 200 ns between two fast writes.
+
 ## Open problems
 - Never open the probe's serial port while another experiment runs: it hung the HackRF once.
 
 ## Next
-1. Polar modulation with 0x0883 needs more than the lowest power: ASK THE USER for a limit first.
-2. Faster SPI writes (own driver) for wider modulation. 3. Better demodulation of one bit samples.
+1. 16QAM again with the amplitude one step earlier. 2. Function of the live registers 0x08c9, 0x08ca, 0x08f3 and the LoRa ones (0x074a, 0x076e, 0x0771, 0x0795, 0x0796).
+3. Better demodulation of one bit samples; SF10 in software. 4. Faster steps (DMA) for wider modulation.

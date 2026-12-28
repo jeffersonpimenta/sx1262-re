@@ -11,6 +11,7 @@
 #include <soc/pcnt_struct.h>
 #include <hal/wdt_hal.h>
 #include <esp_task_wdt.h>
+#include <soc/spi_struct.h>
 
 static const int SCK_ = 7, MISO_ = 8, MOSI_ = 9;
 static int CS_ = 41, RST_ = 42, BUSY_ = 40, DIO1_ = 39, RXEN_ = 38;  // board-to-board connector; "m" changes them
@@ -102,6 +103,29 @@ static void burst(uint16_t reg, uint32_t w, uint32_t n, uint32_t cyc) {
   uint32_t us = micros() - t0; if (!xfer(off, 2)) { digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); }  // no answer: reset ends the transmission
   uint8_t st = stat(); if ((st >> 4 & 7) == 6) { digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); }
   Serial.printf("OK steps=%u us=%u late=%u status=%02x cpu=%u\n", i, us, late, st, mhz);
+}
+// Register write without the driver's overhead; the bus must be idle and already configured by SPI.beginTransaction
+static inline void IRAM_ATTR fastwr(uint32_t reg, uint32_t w, uint32_t le) {  // le: the data bytes, first one in the low byte
+  static uint32_t end = 0; while (ESP.getCycleCount() - end < 48) {}  // NSS must stay high for at least 125 ns, or two writes merge
+  GPSPI2.data_buf[0] = 0x0D | (reg >> 8) << 8 | (reg & 0xFF) << 16 | (le & 0xFF) << 24; GPSPI2.data_buf[1] = le >> 8;
+  GPSPI2.ms_dlen.ms_data_bitlen = (3 + w) * 8 - 1; GPSPI2.cmd.update = 1; while (GPSPI2.cmd.update) {}
+  REG_WRITE(GPIO_OUT1_W1TC_REG, 1u << (CS_ - 32)); GPSPI2.cmd.usr = 1; while (GPSPI2.cmd.usr) {} for (int i = 0; i < 4; i++) asm volatile("nop"); REG_WRITE(GPIO_OUT1_W1TS_REG, 1u << (CS_ - 32)); end = ESP.getCycleCount();
+}
+// Polar burst: per step 4 bytes, power code (dB above -9 dBm) and the bytes for 0x088c-0x088e. The power limit is enforced here.
+static const uint8_t MAX_CODE = 15;  // +6 dBm
+static void IRAM_ATTR polar(uint32_t n, uint32_t cyc) {
+  uint8_t on[1] = {0xD1}, off[2] = {0x80, 0}; bool ok = xfer(on, 1) && ready(); delayMicroseconds(300);
+  uint32_t late = 0, i = 0, last = 0, lim = TX_MAX_US * getCpuFrequencyMhz(); portDISABLE_INTERRUPTS(); uint32_t t0 = ESP.getCycleCount(), c = t0;
+  for (; ok && i < n && ESP.getCycleCount() - t0 < lim; i++) {
+    const uint8_t *q = cap + 4 * i; uint32_t a = q[0] > MAX_CODE ? MAX_CODE : q[0], f = q[1] | q[2] << 8 | q[3] << 16;
+    while ((int32_t)(ESP.getCycleCount() - c) < 0) {} if (ESP.getCycleCount() - c > 40) late++;
+    uint32_t w = 0x39000000 | q[1] << 16 | q[2] << 8 | q[3]; if (w < 959866470u || w > 972239667u) break;  // 915.4 to 927.2 MHz, 0x088b is 0x39 in this band
+    fastwr(0x088C, 3, f); c += cyc;                     // frequency first, at a fixed time: a late write is a phase error that stays
+    if (a != last) { fastwr(0x0883, 1, 0x80 | a); last = a; }
+  }
+  uint32_t us = (ESP.getCycleCount() - t0) / getCpuFrequencyMhz(); fastwr(0x0883, 1, 0x80); portENABLE_INTERRUPTS();
+  if (!xfer(off, 2) || (stat() >> 4 & 7) == 6) { digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); }
+  Serial.printf("OK steps=%u us=%u late=%u status=%02x\n", i, us, late, stat());
 }
 static void run(char *l) {
   char *sv, *c = strtok_r(l, " ", &sv); if (!c) return;
@@ -202,7 +226,11 @@ static void run(char *l) {
     while (g < k && millis() - t < 3000) { int q = Serial.available(); if (q > 0) { g += Serial.readBytes(cap + at + g, min<uint32_t>(q, k - g)); t = millis(); } }
     Serial.printf(g == k ? "OK %u\n" : "ERR short %u\n", g);
   } else if (!strcmp(c, "T")) {                      // burst: register (0: plain carrier), width, steps, CPU cycles per step
-    if (!v[3] || v[1] > 4) { Serial.println("ERR"); return; } burst(v[0], v[1], min<uint32_t>(v[2], v[1] ? sizeof cap / v[1] : 200000), v[3]);
+    if (!v[3] || v[1] > 4 || (v[0] && (v[0] < 0x88B || v[0] + v[1] > 0x88F))) { Serial.println("ERR"); return; } burst(v[0], v[1], min<uint32_t>(v[2], v[1] ? sizeof cap / v[1] : 200000), v[3]);
+  } else if (!strcmp(c, "q")) {                      // test of the fast write in standby: register, value of 3 bytes -> read back
+    fastwr(v[0], 3, v[1]); fastwr(v[0] + 3, 1, v[2]); delayMicroseconds(5); uint8_t b[4]; rdreg(v[0], b, 4); Serial.print("OK "); hex(b, 4); Serial.println();
+  } else if (!strcmp(c, "P")) {                      // polar burst from the buffer: steps, CPU cycles per step
+    if (!v[1]) { Serial.println("ERR"); return; } polar(min<uint32_t>(v[0], sizeof cap / 4), v[1]);
   } else if (!strcmp(c, "e")) { digitalWrite(RXEN_, v[0]); Serial.println("OK"); }
   else if (!strcmp(c, "x") && h) {                   // raw transaction: hex bytes, returns MISO
     static uint8_t b[260]; size_t k = strlen(h) / 2; if (k > 260) { Serial.println("ERR long"); return; }

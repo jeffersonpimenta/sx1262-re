@@ -8,6 +8,7 @@ Undocumented functions of the Semtech SX1262, found on a Seeed Wio-SX1262 with a
 - **Software receivers on that stream:** QPSK, which the chip cannot demodulate, and LoRa symbols.
 - **Frequency modulation through registers.** During a carrier, writes to `0x088b` to `0x088e` change the frequency at once.
 - **Output power register** `0x0883`: the low 5 bits are dB above -9 dBm.
+- **PSK and 16QAM transmission.** Writing frequency and power together, 125 k times per second, gives polar modulation: 16QAM at 25 kBd without symbol errors in 1468.
 - **ROM window.** Bit 4 of `0x0610` shows the ROM (16 of the 22 bits of each CoolRISC 816 instruction) and the patch RAM. Own code runs from there.
 
 Results, limits and failed attempts are in [docs/STATE.md](docs/STATE.md). Each `host/expNN_*.py` is one experiment.
