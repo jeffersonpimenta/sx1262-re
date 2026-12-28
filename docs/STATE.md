@@ -272,7 +272,7 @@ Packets of the SX1262 at -9 dBm, measured by the HackRF.
 | bandwidth codes 11 to 15 | about 40 kHz wide, longer than 150 ms at SF7 (cut by the timeout) | not examined |
 
 ## Coding rates (`exp94`, `exp95`)
-- Value 0 (not in the datasheet table 13-49; RadioLib counts with it in its time on air): no redundancy. 32 bytes at SF7 take 61.9 ms instead of 72.2 ms with 4/5, 14 % less, and are received
+- Value 0 (not in the datasheet table 13-49, but known: RadioLib offers it as coding rate 4/4): no redundancy. 32 bytes at SF7 take 61.9 ms instead of 72.2 ms with 4/5, 14 % less, and are received
   by the same chip with the right payload and CRC. Values 8 and 9 are sent, but always end in a CRC error.
 - Values 5, 6 and 7 are the long interleaver, documented in the newer datasheet and in RadioLib. Measured here: packets right after a block of symbols in the payload was replaced by noise,
   9 random places each:

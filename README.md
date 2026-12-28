@@ -21,6 +21,10 @@ Undocumented functions of the Semtech SX1262, found on a Seeed Wio-SX1262 with a
 
 All registers in one table: [docs/REGISTERS.md](docs/REGISTERS.md). Results, limits and failed attempts: [docs/STATE.md](docs/STATE.md). Each `host/expNN_*.py` is one experiment.
 
+## Earlier work
+[antirez/sx1262-adsb](https://github.com/antirez/sx1262-adsb) already used the fast power reading `0x08be`, own code inside the chip and tuning to 1090 MHz.
+[RadioLib](https://github.com/jgromes/RadioLib) names several of the registers. Details: [docs/REGISTERS.md](docs/REGISTERS.md).
+
 ## Warnings
 - Do not use `0x04` instead of `0x44`: it puts test data on DIO2, which drives the antenna switch on this module.
 - `0x0883` acts at once and can raise the output to the maximum of the chip. Follow your local radio rules.

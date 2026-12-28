@@ -1,8 +1,17 @@
 # Undocumented SX1262 registers
 
 Found on one chip (version string `SX1261 V2D 2D02`) on a Seeed Wio-SX1262. "Checked" means a test that could have failed; the experiment number is in brackets
-(`host/expNN_*.py`, results in [STATE.md](STATE.md)). Registers that are in the datasheet or in RadioLib are left out unless a new meaning was found.
+(`host/expNN_*.py`, results in [STATE.md](STATE.md)). Registers that are in the datasheet or in RadioLib are left out unless a new use was found; what was public before is listed below.
 All settings are lost at reset. Read registers at up to 16 MHz SPI clock, but commands at 8 MHz.
+
+## Public before this work
+Checked on 2026-12-28 in RadioLib (master), the datasheet and a GitHub code search for eight of the addresses. "Not found" there does not prove that nobody knew.
+- [antirez/sx1262-adsb](https://github.com/antirez/sx1262-adsb) (November 2026) reads 0x08be as fast signal strength, runs its own code in the patch RAM (a modified spectral scan
+  patch of Semtech) and tunes to 1090 MHz. Found here independently, but later.
+- RadioLib names 0x0587 `TX_BITBANG_ENABLE_0`, 0x0610 `PATCH_UPDATE_ENABLE`, 0x0803 `RX_ADDR_PTR`, 0x089b `RSSI_AVG_WINDOW`, 0x08ac `RX_GAIN`, 0x088b `RF_FREQUENCY_0`.
+  Not found there: the receive use of 0x0587 (I/Q and converter bits), the ROM behind 0x0610, the fourth level of 0x08ac, and frequency writes during receive or transmit.
+- No mention found: 0x0707, 0x0709, 0x074d, 0x076e, 0x0771, 0x0773, 0x0795, 0x058b, 0x0883, 0x0899, 0x089c to 0x08a0, 0x08bd, 0x08bf, 0x08c0, 0x08c8 to 0x08ca, 0x08dd.
+  Only 0x0773, 0x0795, 0x089f, 0x08dd, 0x0883 and 0x074d of these were searched on GitHub, the others in RadioLib and the datasheet only.
 
 ## Receive
 | Register | Meaning | Status |
@@ -33,7 +42,7 @@ All settings are lost at reset. Read registers at up to 16 MHz SPI clock, but co
 | Register | Meaning | Status |
 |---|---|---|
 | 0x058b | interrupt flags, low byte | seen (50) |
-| 0x0803 | byte counter of the packet | seen (50) |
+| 0x0803 | byte counter of the packet (RadioLib: receive address pointer) | seen (50) |
 
 ## Transmit
 | Register | Meaning | Status |
