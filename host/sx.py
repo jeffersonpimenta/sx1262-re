@@ -75,6 +75,11 @@ class SX:
         self.s.reset_input_buffer(); self.s.write(f"A {0x47} {mode} {n}\n".encode()); q = self.s.readline().split()
         if q[:1] != [b"BIN"]: raise RuntimeError(q)
         b = np.frombuffer(self.s.read(int(q[1])), np.uint8); return np.unpackbits(b) * 2. - 1    # the length counted by the driver is always 0, but the buffer is filled
+    def scan(self, f0, step, n, settle=100, reads=2):
+        """strongest power in dBm at n frequencies while staying in FSK receive (enter it near the middle first), and the time for the sweep in s"""
+        w = round(f0 * 2**25 / 32e6); self.s.reset_input_buffer(); self.s.write(f"W {w} {round(step * 2**25 / 32e6)} {n} {settle} {reads}\n".encode()); q = self.s.readline().split()
+        if q[:1] != [b"BIN"]: raise RuntimeError(q)
+        return np.frombuffer(self.s.read(int(q[1])), np.uint8).reshape(-1, 2)[:, 0] / -2., int(q[2]) / 1e6
     def linear(self, n, shift=4, bits=8):
         """n continuous complex samples at 250 kSa/s from the converter bits (bits: 8 or 16 per component, 1 = full scale), usable to about +/-80 kHz; and the status line"""
         self.s.reset_input_buffer(); self.s.write(f"L {n} {shift} {int(bits == 8)}\n".encode()); q = self.s.readline().split()

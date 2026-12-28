@@ -182,8 +182,8 @@ static void linear(uint32_t want, int sh, bool w8) {  // want: samples; w8: 8 bi
 }
 static void run(char *l) {
   char *sv, *c = strtok_r(l, " ", &sv); if (!c) return;
-  uint32_t v[4] = {0}; char *h = nullptr; int n = 0;
-  for (char *t; n < 4 && (t = strtok_r(nullptr, " ", &sv)); n++) { if (!n) h = t; v[n] = strtoul(t, nullptr, 0); }
+  uint32_t v[6] = {0}; char *h = nullptr; int n = 0;
+  for (char *t; n < 6 && (t = strtok_r(nullptr, " ", &sv)); n++) { if (!n) h = t; v[n] = strtoul(t, nullptr, 0); }
   if (!strcmp(c, "p")) Serial.printf("OK sx1262-probe busy=%d dio1=%d\n", digitalRead(BUSY_), digitalRead(DIO1_));
   else if (!strcmp(c, "R")) {                        // hardware reset, nothing else
     digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); delay(10);
@@ -263,6 +263,13 @@ static void run(char *l) {
     uint8_t b[4] = {0x0D, 0x05, 0x87, o}; digitalWrite(CS_, LOW); SPI.transferBytes(b, b, 4); digitalWrite(CS_, HIGH); delayMicroseconds(5);
     spi_slave_transaction_t *d; if (spi_slave_get_trans_result(SPI3_HOST, &d, pdMS_TO_TICKS(100)) != ESP_OK) { Serial.println("ERR result"); return; }
     Serial.printf("BIN %u %u\n", nb, (unsigned)d->trans_len); for (size_t i = 0; i < nb;) i += Serial.write(cap + i, min<size_t>(512, nb - i));
+  } else if (!strcmp(c, "W")) {                      // fast scan in FSK receive: first frequency word, word step, steps, settling time in us, reads per step -> BIN bytes us, per step the strongest and the last 0x08be
+    uint32_t n = min<uint32_t>(v[2], sizeof cap / 2), t0 = micros();
+    for (uint32_t i = 0; i < n; i++) {
+      uint32_t w = v[0] + i * v[1]; uint8_t b[7] = {0x0D, 0x08, 0x8B, (uint8_t)(w >> 24), (uint8_t)(w >> 16), (uint8_t)(w >> 8), (uint8_t)w}, q = 255, m = 255; if (!xfer(b, 7)) { Serial.println("ERR busy"); return; }
+      delayMicroseconds(v[3]); for (uint32_t k = 0; k < v[4]; k++) { rdreg(0x8BE, &q, 1); if (q < m) m = q; } cap[2 * i] = m; cap[2 * i + 1] = q;
+    }
+    uint32_t us = micros() - t0; Serial.printf("BIN %u %u\n", n * 2, us); for (size_t i = 0; i < n * 2;) i += Serial.write(cap + i, min<size_t>(512, n * 2 - i));
   } else if (!strcmp(c, "L")) { linear(v[0], v[1], v[2]);   // linear stream: samples at 250 kSa/s, gain as a power of two, 1 for 8 bit -> BIN bytes, int16 I, Q, then a status line
   } else if (!strcmp(c, "S")) {                      // stream: samples (multiple of 4), clocks per sample, value for 0x0587, shift of the sampling instant in clocks (0 to step - 1) -> BIN bytes, data, then a status line
     static pcnt_unit_handle_t u = nullptr;

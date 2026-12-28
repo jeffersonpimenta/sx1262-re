@@ -221,6 +221,13 @@ The noise of the converter stream does not depend on the receiver gain. Its orig
   from the surroundings (PC, USB or the board itself; not separated).
 - Fast SPI traffic at 8 MHz during receive raises the noise at multiples of 8 MHz (864, 872 ... 960 MHz) by up to about 20 dB. Do not read registers while listening for weak signals there.
 
+## Fast scan: retuning during receive (`exp78` to `exp80`)
+- Writing 0x088b to 0x088e during FSK receive retunes the receiver at once. A tone at a random place in 903 to 927 MHz was found in 10 of 10 sweeps, with the level of a
+  proper SetRx within 1 dB, up to 11 MHz from the frequency at which receive was entered (farther is not tested).
+- Firmware command `W`: 131 steps of 200 kHz (26 MHz) in 7.7 ms with 10 us settling, tone right in 12 of 12, level within 1 dB. `python host/iq.py scan`.
+- The SPI traffic makes lines at multiples of its clock; they move with the clock as predicted. The tool sweeps with 16 and 11.43 MHz and takes the lower reading,
+  which leaves only common multiples (every 80 MHz).
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.

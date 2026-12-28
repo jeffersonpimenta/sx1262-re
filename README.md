@@ -15,6 +15,7 @@ Undocumented functions of the Semtech SX1262, found on a Seeed Wio-SX1262 with a
 - **Manual receive gain.** `0x089f`: 0 to 3 minimum, 4 to 6 maximum, 7 automatic.
 - **LoRa receiver state.** `0x0773` shows search, preamble, sync word and payload live; `0x074d:0x074e` counts preambles without the right sync word.
 - **FSK continuous receive that keeps receiving.** On this chip it goes deaf after one to three packets; writing 0, then 7 to `0x089f` after each packet cures it.
+- **Fast spectrum scan.** Retuning by registers during receive: 26 MHz in 131 steps in 7.7 ms.
 - **ROM window.** Bit 4 of `0x0610` shows the ROM (16 of the 22 bits of each CoolRISC 816 instruction) and the patch RAM. Own code runs from there.
 
 All registers in one table: [docs/REGISTERS.md](docs/REGISTERS.md). Results, limits and failed attempts: [docs/STATE.md](docs/STATE.md). Each `host/expNN_*.py` is one experiment.
