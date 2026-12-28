@@ -17,7 +17,7 @@ def listen(r, n=0):
 def stats(r): x = r.x(0x10, read=7); return [int.from_bytes(x[2 + 2 * i:4 + 2 * i], "big") for i in range(3)]
 if __name__ == "__main__":
     with SX() as r:
-        r.init(F0); r.cmd("f", 16000000)
+        r.init(F0); r.cmd("f", 8000000)
         if "make" in sys.argv: make(r)
         y = np.load(FILE); w = np.r_[y, np.zeros(120000)]; per = len(w) / 4e6; print("replay every %.1f ms" % (per * 1e3))
         with HackRF() as h:

@@ -100,8 +100,7 @@ Register 0x0587 is a pin function selector. In FSK receive, value 0x04 gives:
 
 - Refuted: 0x08f3 as the divider modulator with mean = frac(f / 32 MHz) + 1. Predicted before the run; measured mean 1.57 to 1.76 at all 16 frequencies,
   correlation with the fraction -0.24.
-- GetDeviceErrors sometimes returns bits that are not in the datasheet (0x3000, 0x4000, 0xff00). At most one in 40 reads after a mode change, then 0:
-  treated as a bad read, not as an error of the chip. Read it twice.
+- GetDeviceErrors sometimes returned bits that are not in the datasheet (0x3000, 0x4000, 0xff00). Cause: SPI clock of 16 MHz, see below.
 
 ## Receive gain control (`exp39` to `exp41`)
 FSK receive, gain in use read from 0x08bf/0x08c0 with a strong tone and with none. None of these registers is in the datasheet or in RadioLib.
@@ -131,9 +130,23 @@ Method: the radio sends one packet at -9 dBm, the HackRF records it and plays it
 | 0x0771 | level after the channel filter, held high during the payload | about 102 against 70 |
 
 - ResetStats, standby and writing do not clear the counter. It rises by two per packet with a wrong sync word; one had been predicted. Probably the preamble is found again.
-- About one reply in 40 of GetStats or GetDeviceErrors is wrong or shifted by one byte. Compare two reads.
 
 - Refuted: 0x074d:0x074e as frequency error. A first run in rising order of offset looked linear, only because time passed; shuffled, the correlation is 0.004.
+
+## FSK receiver (`exp49` to `exp52`)
+| Register | Meaning | Evidence |
+|---|---|---|
+| 0x058b | interrupt flags, low byte | 4, 12, 14 during a packet: preamble, then sync word, then packet done |
+| 0x0803 | byte counter of the packet | 0 to 64, one step each 0.16 ms (8 bits at 50 kb/s) |
+
+- Continuous receive (SetRx 0xffffff) takes one or two packets, then misses nearly all others although the status says receive (2 of 43, one more after 0.3 s).
+  Clearing interrupts, reading the buffer or a second SetRx do not help (6 of 64). Leaving receive after each packet does: standby crystal or synthesizer, then SetRx,
+  63 of 64; standby RC 62 of 64. LoRa continuous receive takes 17 of 17.
+
+## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
+- At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
+- Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
+- `exp47` to `exp52` were first run at 16 MHz and repeated at 8 MHz where they count packets (`exp47`, `exp51`, `exp52`); the conclusions stayed.
 
 ## Tool: `host/iq.py`
 - `rx` records I/Q to a complex float32 file at 62.5 k to 1 MSa/s; `tx` sends such a file (at most 0.2 s, 915.2 to 927.8 MHz, +6 dBm).
