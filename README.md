@@ -17,6 +17,7 @@ Undocumented functions of the Semtech SX1262, found on a Seeed Wio-SX1262 with a
 - **FSK continuous receive that keeps receiving.** On this chip it goes deaf after one to three packets; writing 0, then 7 to `0x089f` after each packet cures it.
 - **Fast spectrum scan.** Retuning by registers during receive: 26 MHz in 131 steps in 7.7 ms. With the band divider `0x08dd` it also jumps between bands.
 - **Frequency hopping inside a LoRa packet**, which the chip does not offer: received over 8 channels with a jump at every symbol (1 ms), 125 of 126 packets with the timing tuned. The transmitter hops the same way.
+- **Own code in the radio.** Commands `0x9A` to `0x9C` run code from the patch RAM at 16 million instructions per second, and a routine address in RAM lets it run at each event of a normal receiver. Examples: a LoRa repeater without any SPI command (`exp112`) and a cure for FSK continuous receive (`exp116`).
 - **ROM window.** Bit 4 of `0x0610` shows the ROM (16 of the 22 bits of each CoolRISC 816 instruction) and the patch RAM. Own code runs from there.
 
 All registers in one table: [docs/REGISTERS.md](docs/REGISTERS.md). Results, limits and failed attempts: [docs/STATE.md](docs/STATE.md). Each `host/expNN_*.py` is one experiment.

@@ -44,7 +44,8 @@ Checked on 2026-12-28 in RadioLib (master), the datasheet and a GitHub code sear
 ## FSK modem
 | Register | Meaning | Status |
 |---|---|---|
-| 0x058b | interrupt flags, low byte | seen (50) |
+| 0x058b | interrupt flags, low byte; writing ones clears them | checked (118) |
+| 0x0589 | writing ones sets interrupt flags, also from code inside the radio; raises DIO1 if the mask allows it | checked (118, 119) |
 | 0x0803 | byte counter of the packet (RadioLib: receive address pointer) | seen (50) |
 
 ## Transmit
@@ -59,7 +60,7 @@ Both together give polar modulation: QPSK, 8PSK, 16QAM and 64QAM (33, 35, 42).
 | Register | Meaning | Status |
 |---|---|---|
 | 0x0610 bit 4 | shows the ROM at 0x4000 to 0x7fff (16 of 22 bits of each instruction) and the patch RAM at 0x8000, four addresses for each word | checked (4, 5, 21) |
-| 0x0093:0x0094 | address (high byte first) of the ROM routine called at each event; own code can be put in between | checked in LoRa receive and transmit (107, 110, 112) |
+| 0x0093:0x0094 | address (high byte first) of the ROM routine called at each event; own code can be put in between | checked in LoRa receive and transmit (107, 110, 112) and FSK receive (116) |
 | 0x009a | parameters of the current command | checked (102) |
 | 0x0400 to 0x04ff | packet buffer | seen (105) |
 | 0x8006, 0x800c, 0x8012, 0x8018 | patch RAM: code run by the commands 0xD9, 0x9A, 0x9B, 0x9C | checked (102, 103) |
