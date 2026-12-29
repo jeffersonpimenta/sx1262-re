@@ -321,6 +321,13 @@ static void run(char *l) {
     for (size_t i = 0; i < k; i++) { char d[3] = {h[2 * i], h[2 * i + 1], 0}; b[i] = strtoul(d, nullptr, 16); }
     if (!xfer(b, k)) { Serial.println("ERR busy"); return; }
     Serial.print("OK "); hex(b, k); Serial.println();
+  } else if (!strcmp(c, "K") && h) {                 // transmission by code in the radio: microseconds (at most 200000), hex of the command that starts it, hex of a second command 1 ms later
+    char *g = strtok(h, "/"), *q = strtok(nullptr, "/"); char *e = strtok(nullptr, "/"); uint32_t us = min<uint32_t>(strtoul(g, nullptr, 0), TX_MAX_US); bool ok = q != nullptr; uint32_t t0 = micros();
+    for (char *z : {q, e}) if (ok && z) { uint8_t b[32]; size_t k = min<size_t>(strlen(z) / 2, 32); for (size_t i = 0; i < k; i++) { char d[3] = {z[2 * i], z[2 * i + 1], 0}; b[i] = strtoul(d, nullptr, 16); } ok = xfer(b, k); if (z == q) { t0 = micros(); delayMicroseconds(1000); } }
+    uint32_t t1 = micros(); while (ok && micros() - t0 < us) {} 
+    uint32_t t = micros(); bool busy = digitalRead(BUSY_); uint8_t off[2] = {0x80, 0}; bool rst = !ready(500) || !xfer(off, 2) || (stat() >> 4 & 7) == 6;   // whatever the code does: standby, else reset
+    if (rst) { digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); }
+    Serial.printf("OK sent=%d us=%u second=%u busy=%d reset=%d\n", ok, t - t0, t1 - t0, busy, rst);
   } else if (!strcmp(c, "d")) {                      // register read: address, count (at most 256)
     static uint8_t b[256]; size_t k = min<uint32_t>(v[1], 256);
     if (!rdreg(v[0], b, k)) { Serial.println("ERR busy"); return; }

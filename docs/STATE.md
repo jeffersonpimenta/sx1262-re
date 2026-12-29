@@ -339,6 +339,18 @@ only the instruction coding was learned from it.
 - 0x0330 to 0x04ff keeps written values; 0x0400 to 0x04ff is the packet buffer. The stack ends at 0x0320. That the ROM never uses 0x0330 to 0x03ff is not shown.
 - The accumulator is also written by moves, loads, arithmetic, compares and pops with another destination (`exp108`). `ip` holds the return address.
 
+## Transmitting from code inside the radio (`exp109` to `exp113`; 924 MHz, -9 dBm)
+- Firmware command `K` starts a transmission and a program, and after the given time (at most 0.2 s) sends standby or, if BUSY is high or it still transmits, resets the radio.
+- Frequency (`exp109`): our loop changes the carrier up to 2 million times per second (SPI: 0.13 M). A change counts only when 0x088e is written; 0x088d alone does nothing. The synthesizer follows a square
+  wave of +/-29 kHz with 1.2 dB at 50 kHz, -0.3 dB at 100, -4.8 dB at 200, -11.8 dB at 400, about -17 dB at 800 kHz: useful to roughly 150 kHz.
+- Event routine in RAM 0x0093:0x0094 (`exp110`): FSK receive 0x1422, LoRa receive 0x1492, CAD 0x1557, FSK transmit 0x1a10, LoRa transmit 0x1a69, 0 after a transmission.
+- ROM commands can be called from our code: parameters to 0x009a, opcode & 0x1f in r3, call 0x0035 (tested for SetTx and SetRx).
+- A repeater inside the radio (`exp111`, `exp112`): receive, change the first byte, transmit, receive again, with no SPI command. The HackRF recorded the 52 ms answer; played back to the radio it was
+  received 11 times without error with the changed byte. In every armed run it made the 5 answers that the counter allowed. Pin 38 of the board can stay on: same level within 0.3 dB.
+  It does not look at the CRC result, so it is not a finished repeater.
+- Time from RxDone to the start of the answer (`exp113`): oscillator time of SetDio3AsTcxoCtrl + 0.37 ms: 5.33 ms at 5 ms, 1.38 at 1 ms, 0.87 at 0.5 ms. At 0.125 ms the oscillator often fails to start (error 0x0020).
+  The end of the packet is taken from a calculated length of 51.456 ms.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
@@ -357,5 +369,5 @@ only the instruction coding was learned from it.
 3. Better demodulation of one bit samples. 4. Faster steps (DMA) for wider modulation.
 
 ## Paused on 2026-12-28 at the user's request
-Board still runs the probe firmware; Meshtastic is not restored. Last experiment: `exp108`. Next candidates: act on an event inside the radio (0x0093 hook, for example a hop at the header); the same hook in FSK; FSK counterpart of the live header; hop down to 433 MHz in receive;
+Board still runs the probe firmware; Meshtastic is not restored. Last experiment: `exp113`. Next candidates: the same hook in FSK; FSK counterpart of the live header; hop down to 433 MHz in receive;
 0x0788 to 0x0790; bandwidth codes 11 to 15; the weak spot of hopping reception (`exp90`); poor reception of SF5 (`exp96`).
