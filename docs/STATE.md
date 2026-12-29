@@ -320,6 +320,25 @@ Seven kinds of packets (length 20, 27, 33; coding rate 1, 2, 4; with and without
 - 0x0749 bits 4 to 6 = coding rate of the packet. 0x076b bit 4 = CRC present (30 with, 20 without).
 - 0x0788, 0x0789, 0x078e to 0x0790 also differ between the kinds; meaning not examined. 0x0758 rises in the order of the test, not with the header.
 
+## Using the processor of the radio itself (`exp102` to `exp108`, assembler `host/asm816.py`)
+Yes, it can be used, also in the background of a normal receiver. Everything is in RAM and lost at reset; the test code contains no word copied from Semtech's patch as a block,
+only the instruction coding was learned from it.
+- Commands of our own (`exp102`, `exp103`): the ROM (0x0035) looks up opcode & 0x1f in a table; 0x19 to 0x1c lead to the patch RAM at 0x8006, 0x800c, 0x8012, 0x8018. So the SPI
+  commands 0xD9 (no parameters allowed), 0x9A, 0x9B and 0x9C run our code, in standby and in receive. 0xD9 is not needed first. Parameters arrive at 0x009a. Return 2 in r3:r2.
+  With other top bits (0xBC, 0xDC, 0xFC tested) the code does not run.
+- 0x8000 to 0x8004, also filled in Semtech's patch, were never called in standby, receive, timeout, CAD and FS.
+- Speed (`exp104`): one instruction per clock, 16 MHz in receive and with the crystal, about 13 MHz in standby RC. A loop copies 256 values of a register to RAM at 4 M/s by instruction
+  count (SPI: 0.11 M/s). In FSK 0x08be changed only every 4 to 15 of these samples in the part looked at.
+- A program that does not return (`exp105`): BUSY stays high, but register reads and writes over SPI still work (0 errors in 500 each). The modem goes on by itself, the program saw
+  every state change of 0x0773, packets 83.69 ms apart (sent every 83.7 ms). But the ROM handles no events meanwhile: 1 or 2 packets counted instead of 23, no timeout on DIO1. Interrupts are already
+  on in a handler (status 0x21) and turning them on changes nothing, since the interrupt routine only clears flags; the main loop does the work.
+- Background (`exp107`): the main loop (0x1c99) calls the routine whose address is in RAM 0x0093:0x0094 at each event: 0x1492 in LoRa receive, 0x1422 in FSK receive, 0 in standby.
+  With our routine there, which logs and then jumps to 0x1492, BUSY is free and reception stays the same: 23 or 24 packets in 2 s, with and without, in 12 pairs of runs (equal in 11, one less in 1).
+  It runs 3 times for each packet: preamble (state 2), header (state 5), end (state 1). The host set the pointer through command 0x9A, so that it cannot change half way.
+  Tested only for LoRa receive; whether the ROM rewrites the pointer in other modes was not examined.
+- 0x0330 to 0x04ff keeps written values; 0x0400 to 0x04ff is the packet buffer. The stack ends at 0x0320. That the ROM never uses 0x0330 to 0x03ff is not shown.
+- The accumulator is also written by moves, loads, arithmetic, compares and pops with another destination (`exp108`). `ip` holds the return address.
+
 ## SPI clock: use 8 MHz for commands (`exp53`, `exp54`)
 - At 16 MHz about 40 % of the GetIrqStatus replies are wrong while packets arrive (stale bytes 0x0300 or 0xff00). At 8 and 4 MHz: 0 of 7500.
 - Register reads are right at 16 MHz: 0 errors in 4000 reads of 8 known bytes.
@@ -338,5 +357,5 @@ Seven kinds of packets (length 20, 27, 33; coding rate 1, 2, 4; with and without
 3. Better demodulation of one bit samples. 4. Faster steps (DMA) for wider modulation.
 
 ## Paused on 2026-12-28 at the user's request
-Board still runs the probe firmware; Meshtastic is not restored. Last experiment: `exp101`. Next candidates: FSK counterpart of the live header; hop down to 433 MHz in receive;
+Board still runs the probe firmware; Meshtastic is not restored. Last experiment: `exp108`. Next candidates: act on an event inside the radio (0x0093 hook, for example a hop at the header); the same hook in FSK; FSK counterpart of the live header; hop down to 433 MHz in receive;
 0x0788 to 0x0790; bandwidth codes 11 to 15; the weak spot of hopping reception (`exp90`); poor reception of SF5 (`exp96`).

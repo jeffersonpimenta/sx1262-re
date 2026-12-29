@@ -22,7 +22,9 @@ static int CS_ = 41, RST_ = 42, BUSY_ = 40, DIO1_ = 39, RXEN_ = 38;  // board-to
 static uint32_t hz = 8000000;
 static uint8_t cap[131072] __attribute__((aligned(64)));
 
+static bool nobusy_ = false;  // "N 1": do not wait for BUSY (register access while code of ours runs in the radio)
 static bool ready(uint32_t us = 20000) {
+  if (nobusy_) return true;
   uint32_t t = micros();
   while (digitalRead(BUSY_)) if (micros() - t > us) return false;
   return true;
@@ -188,6 +190,8 @@ static void run(char *l) {
   else if (!strcmp(c, "R")) {                        // hardware reset, nothing else
     digitalWrite(RST_, LOW); delay(2); digitalWrite(RST_, HIGH); delay(10);
     Serial.println(ready(100000) ? "OK" : "ERR busy");
+  } else if (!strcmp(c, "N")) {                      // 1: ignore BUSY, 0: wait for it
+    nobusy_ = v[0]; Serial.println("OK");
   } else if (!strcmp(c, "f")) {                      // SPI clock
     SPI.endTransaction(); hz = constrain(v[0], 100000u, 16000000u);
     SPI.beginTransaction(SPISettings(hz, MSBFIRST, SPI_MODE0)); Serial.printf("OK %u\n", hz);
