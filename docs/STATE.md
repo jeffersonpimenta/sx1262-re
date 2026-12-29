@@ -336,7 +336,7 @@ only the instruction coding was learned from it.
   With our routine there, which logs and then jumps to 0x1492, BUSY is free and reception stays the same: 23 or 24 packets in 2 s, with and without, in 12 pairs of runs (equal in 11, one less in 1).
   It runs 3 times for each packet: preamble (state 2), header (state 5), end (state 1). The host set the pointer through command 0x9A, so that it cannot change half way.
   Tested only for LoRa receive; whether the ROM rewrites the pointer in other modes was not examined.
-- 0x0330 to 0x04ff keeps written values; 0x0400 to 0x04ff is the packet buffer. The stack ends at 0x0320. That the ROM never uses 0x0330 to 0x03ff is not shown.
+- 0x0330 to 0x04ff keeps written values; 0x0400 to 0x04ff is the packet buffer. The stack ends at 0x0320. The ROM uses 0x0380, 0x0385 and 0x0388 for transmission (see `exp124`): do not write 0x0380 to 0x03ff. 0x0340 to 0x036f gave no trouble.
 - The accumulator is also written by moves, loads, arithmetic, compares and pops with another destination (`exp108`). `ip` holds the return address.
 
 ## Transmitting from code inside the radio (`exp109` to `exp113`; 924 MHz, -9 dBm)
@@ -347,11 +347,22 @@ only the instruction coding was learned from it.
 - ROM commands can be called from our code: parameters to 0x009a, opcode & 0x1f in r3, call 0x0035 (tested for SetTx and SetRx).
 - A repeater inside the radio (`exp111`, `exp112`): receive, change the first byte, transmit, receive again, with no SPI command. The HackRF recorded the 52 ms answer; played back to the radio it was
   received 11 times without error with the changed byte. In every armed run it made the 5 answers that the counter allowed. Pin 38 of the board can stay on: same level within 0.3 dB.
-  It does not look at the CRC result, so it is not a finished repeater.
+  It does not look at the CRC result; `exp120` does.
 - Time from RxDone to the start of the answer (`exp113`): oscillator time of SetDio3AsTcxoCtrl + 0.37 ms: 5.33 ms at 5 ms, 1.38 at 1 ms, 0.87 at 0.5 ms. At 0.125 ms the oscillator often fails to start (error 0x0020).
   The end of the packet is taken from a calculated length of 51.456 ms.
 - Power (`exp114`, `exp115`): switching 0x0883 between the codes 6 and 12 from inside follows with -1.2 dB at 200 kHz, -5.4 dB at 400 and -14 dB at 800 kHz, and settles in about 3 us.
   The steps are not even: codes 0 to 1 1.7 dB, 5 to 6 0.5 dB, 0 to 6 7.1 dB, 6 to 12 4.5 dB. Each switch disturbs the phase for about 1 us (0.15 rad).
+
+## Repeater that drops packets with a CRC error (`exp120` to `exp126`; 924 MHz, -9 dBm)
+- When the event routine for "packet done" (state 1) returns, the flags at 0x058b do not yet show this packet, only the one before (`exp121`, `exp122`). The ROM routine collects new flags in RAM 0x0099 (low byte)
+  and 0x0098; the main loop (0x1c99) copies them to 0x0589/0x0588 afterwards. So: call 0x1492, then read bit 6 of 0x0099 (`exp123`: comparison of 1024 addresses over good and bad packets, then the ROM code).
+- `exp120`, 3 rounds: good packets 5 answers of 5 allowed; bad packets 0 answers to 36; bad packets with the check off 5 of 5 (control); good and bad mixed: exactly the good ones.
+- Clearing bits 1 and 6 of 0x0099 at this point hides the bad packet from the host: neither RxDone nor CRC error appears. The counters of GetStats still count it.
+- In continuous receive each packet lies behind the one before in the buffer; only a transmission brought the pointer back to 0. RAM 0x02a9 holds the start (`exp125`). Without care the repeater sent the old, damaged packet with a
+  new, valid CRC. SetRx from inside does not bring the pointer back. Calling SetBufferBaseAddress (index 0x0f) from inside with this start does it right: 4 of 4 recorded answers had the right payload, 0 of 4 without (`exp126`).
+- **Danger:** a log that our code wrote to 0x0380 to 0x0385 broke transmission: timeouts, and once the radio transmitted for more than 1.2 s although SetTx had a timeout of 100 ms (-9 dBm, 924 MHz; over the project limit of 0.2 s).
+  The log is now at 0x0350, and `exp120` and `exp124` stop the radio after 0.15 s of transmission. `exp105`, `exp107`, `exp117`, `exp121`, `exp122` still log at 0x0380: receive only, do not combine them with transmission.
+- Not tested: other spreading factors, longer packets, packets that wrap around the end of the buffer.
 
 ## Curing the deaf FSK receiver from inside, and own interrupts (`exp116` to `exp119`)
 - A routine at the event pointer writes 0x089f = 0, waits 30 us, writes 7 at the end of each packet. Continuous FSK receive then takes 32 to 35 of about 34 packets in 1.5 s, against 1 without it
@@ -379,5 +390,5 @@ only the instruction coding was learned from it.
 3. Better demodulation of one bit samples. 4. Faster steps (DMA) for wider modulation.
 
 ## Paused on 2026-12-28 at the user's request
-Board still runs the probe firmware; Meshtastic is not restored. Last experiment: `exp119`. Next candidates: reading the CRC result inside the radio (a repeater that drops bad packets); FSK counterpart of the live header; hop down to 433 MHz in receive;
+Board still runs the probe firmware; Meshtastic is not restored. Last experiment: `exp126`. Next candidates: the repeater with other lengths and spreading factors, and a transmit limit inside the radio; FSK counterpart of the live header; hop down to 433 MHz in receive;
 0x0788 to 0x0790; bandwidth codes 11 to 15; the weak spot of hopping reception (`exp90`); poor reception of SF5 (`exp96`).

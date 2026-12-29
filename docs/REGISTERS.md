@@ -46,6 +46,9 @@ Checked on 2026-12-28 in RadioLib (master), the datasheet and a GitHub code sear
 |---|---|---|
 | 0x058b | interrupt flags, low byte; writing ones clears them | checked (118) |
 | 0x0589 | writing ones sets interrupt flags, also from code inside the radio; raises DIO1 if the mask allows it | checked (118, 119) |
+| RAM 0x0099, 0x0098 | interrupt flags (low, high byte) collected by the ROM routine of an event, copied to 0x0589/0x0588 after it; bit 6 of 0x0099 = CRC error of the packet just received | checked in LoRa (120, 123) |
+| RAM 0x02a9 | start of the last LoRa packet in the buffer | checked (125, 126) |
+| RAM 0x0380 to 0x0388 | used by the ROM for transmission; writing here can make a transmission endless | seen (124) |
 | 0x0803 | byte counter of the packet (RadioLib: receive address pointer) | seen (50) |
 
 ## Transmit
